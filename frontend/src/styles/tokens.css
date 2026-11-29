@@ -1,0 +1,157 @@
+/* IdeoLearn Design System Tokens
+ * Core Brand Colors:
+ *   Deep Navy:     #211D43
+ *   Golden Yellow: #FFC301
+ *   White:         #FFFFFF
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Core Brand Palette */
+  --brand-navy: #211d43;
+  --brand-navy-deep: #161332;
+  --brand-navy-soft: #2e295c;
+  --brand-gold: #ffc301;
+  --brand-gold-hover: #e5af00;
+  --brand-gold-soft: #fff5cc;
+  --brand-white: #ffffff;
+
+  /* Surfaces (Warm Academic Editorial) */
+  --bg-canvas: #faf9f6;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f2f0ea;
+  --bg-muted: #e9e6dd;
+  --bg-elevated: #ffffff;
+  --bg-navy-panel: #211d43;
+  --bg-navy-panel-soft: #2a2554;
+
+  /* Typography Ink */
+  --text-primary: #181533;
+  --text-secondary: #4a4763;
+  --text-muted: #696680;
+  --text-on-navy: #ffffff;
+  --text-on-navy-muted: #d1cde6;
+  --text-on-gold: #181533;
+  --text-gold-accessible: #856300;
+
+  /* Borders & Rules */
+  --border-subtle: #e4e1d8;
+  --border-default: #d3cfc3;
+  --border-strong: #b9b4a6;
+
+  /* Semantic Status (Accessible Contrast) */
+  --status-success-bg: #dcfce7;
+  --status-success-text: #166534;
+  --status-success-border: #bbf7d0;
+  --status-warning-bg: #fef3c7;
+  --status-warning-text: #92400e;
+  --status-warning-border: #fde68a;
+  --status-danger-bg: #fee2e2;
+  --status-danger-text: #991b1b;
+  --status-danger-border: #fecaca;
+  --status-info-bg: #e8e7f4;
+  --status-info-text: #211d43;
+  --status-info-border: #cbc8e4;
+
+  /* WhatsApp Action Token */
+  --whatsapp-bg: #15803d;
+  --whatsapp-bg-hover: #166534;
+  --whatsapp-text: #ffffff;
+
+  /* Focus & Rings */
+  --focus-ring: #211d43;
+  --focus-ring-gold: #ffc301;
+
+  /* Typography Families */
+  --font-en-body: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-en-heading: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-ar: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-en-body);
+  --font-heading: var(--font-en-heading);
+
+  /* Radii */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
+
+  /* Shadows (Restrained Editorial) */
+  --shadow-xs: 0 1px 2px rgba(33, 29, 67, 0.05);
+  --shadow-sm: 0 2px 6px rgba(33, 29, 67, 0.06), 0 1px 2px rgba(33, 29, 67, 0.04);
+  --shadow-md: 0 10px 26px -6px rgba(33, 29, 67, 0.1), 0 2px 6px rgba(33, 29, 67, 0.05);
+  --shadow-lg: 0 20px 44px -12px rgba(33, 29, 67, 0.16);
+
+  /* Layout Rhythm */
+  --container-max: 1240px;
+  --header-height: 76px;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Deep Navy-Based Surfaces (Not Pure Black) */
+  --bg-canvas: #0f0d22;
+  --bg-surface: #171433;
+  --bg-subtle: #1f1b42;
+  --bg-muted: #282354;
+  --bg-elevated: #211d43;
+  --bg-navy-panel: #161330;
+  --bg-navy-panel-soft: #252050;
+
+  /* Light Mode Counterpart Inks */
+  --text-primary: #f6f5fa;
+  --text-secondary: #cbc8df;
+  --text-muted: #9f9bb8;
+  --text-on-navy: #ffffff;
+  --text-on-navy-muted: #c9c5e0;
+  --text-on-gold: #161332;
+  --text-gold-accessible: #ffd23f;
+
+  /* Gold Soft Tint on Dark */
+  --brand-gold-soft: rgba(255, 195, 1, 0.14);
+
+  /* Borders */
+  --border-subtle: #2c2759;
+  --border-default: #393370;
+  --border-strong: #4d468c;
+
+  /* Semantic Status (Dark) */
+  --status-success-bg: rgba(22, 163, 74, 0.18);
+  --status-success-text: #86efac;
+  --status-success-border: rgba(34, 197, 94, 0.35);
+  --status-warning-bg: rgba(245, 158, 11, 0.16);
+  --status-warning-text: #fde68a;
+  --status-warning-border: rgba(251, 191, 36, 0.35);
+  --status-danger-bg: rgba(239, 68, 68, 0.18);
+  --status-danger-text: #fca5a5;
+  --status-danger-border: rgba(248, 113, 113, 0.35);
+  --status-info-bg: rgba(255, 195, 1, 0.14);
+  --status-info-text: #ffd23f;
+  --status-info-border: rgba(255, 195, 1, 0.3);
+
+  /* WhatsApp Action Token */
+  --whatsapp-bg: #16a34a;
+  --whatsapp-bg-hover: #15803d;
+  --whatsapp-text: #ffffff;
+
+  /* Focus */
+  --focus-ring: #ffc301;
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px rgba(5, 4, 15, 0.35);
+  --shadow-sm: 0 2px 8px rgba(5, 4, 15, 0.45);
+  --shadow-md: 0 12px 30px -6px rgba(4, 3, 12, 0.55);
+  --shadow-lg: 0 24px 48px -12px rgba(3, 2, 10, 0.7);
+}
+
+html[lang='ar'] {
+  --font-sans: var(--font-ar);
+  --font-heading: var(--font-ar);
+}
+
+html[lang='en'] {
+  --font-sans: var(--font-en-body);
+  --font-heading: var(--font-en-heading);
+}
