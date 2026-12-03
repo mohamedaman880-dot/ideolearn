@@ -17,7 +17,7 @@ import type { Program, University } from '@/types/domain'
 
 export function UniversityDetailPage() {
   const { slug } = useParams<{ slug: string }>()
-  const { dbRevision, siteSettings } = useCms()
+  const { siteSettings } = useCms()
   const { lang, pick, t } = useLanguage()
 
   const [loading, setLoading] = useState(true)
@@ -34,13 +34,18 @@ export function UniversityDetailPage() {
         setUniversity(res?.university ?? null)
         setPrograms(res?.programs ?? [])
       })
+      .catch(() => {
+        if (!active) return
+        setUniversity(null)
+        setPrograms([])
+      })
       .finally(() => {
         if (active) setLoading(false)
       })
     return () => {
       active = false
     }
-  }, [slug, dbRevision])
+  }, [slug])
 
   if (loading) {
     return (
@@ -92,9 +97,9 @@ export function UniversityDetailPage() {
       {/* Cover Header */}
       <Card className="overflow-hidden">
         <div className="relative h-56 bg-[#211D43] sm:h-72">
-          {university.coverImageUrl ? (
+          {(university.coverImageUrl ?? university.galleryUrls[0]) ? (
             <img
-              src={university.coverImageUrl}
+              src={university.coverImageUrl ?? university.galleryUrls[0]}
               alt={name}
               className="h-full w-full object-cover opacity-90"
             />
@@ -222,10 +227,7 @@ export function UniversityDetailPage() {
                   >
                     <div className="text-start">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge tone="navy">{t.programs.degrees[program.degreeLevel]}</Badge>
-                        <span className="text-xs font-medium text-[var(--text-muted)]">
-                          {pick(program.facultyEn, program.facultyAr)}
-                        </span>
+                        <Badge tone="navy">{pick(program.facultyEn, program.facultyAr)}</Badge>
                       </div>
                       <h3 className="mt-2 text-base font-bold text-[var(--text-primary)]">
                         <Link to={`/programs/${program.slug}`} className="hover:underline">
@@ -233,11 +235,13 @@ export function UniversityDetailPage() {
                         </Link>
                       </h3>
                       <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                        {pick(program.durationLabelEn, program.durationLabelAr)} ·{' '}
+                        {pick(program.durationLabelEn ?? '', program.durationLabelAr ?? '') ||
+                          `${program.durationYears} ${t.programs.yearsUnit}`}{' '}
+                        ·{' '}
                         <span dir="ltr">
                           {formatCurrency(
                             program.annualTuition,
-                            program.currency,
+                            program.currency ?? 'USD',
                             lang,
                             t.common.notSpecified
                           )}

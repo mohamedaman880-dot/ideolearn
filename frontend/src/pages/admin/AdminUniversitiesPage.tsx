@@ -16,11 +16,11 @@ import {
   Textarea,
 } from '@/components/ui/FormControls'
 import { Modal } from '@/components/ui/Modal'
-import { EmptyState, TableSkeleton } from '@/components/ui/States'
+import { EmptyState, ErrorState, TableSkeleton } from '@/components/ui/States'
 import { Table } from '@/components/ui/Table'
-import { useCms } from '@/context/CmsContext'
 import { useLanguage } from '@/context/LanguageContext'
 import { useToast } from '@/context/ToastContext'
+import { ApiError } from '@/lib/api'
 import { localizeCity, slugify } from '@/lib/utils'
 import { adminService } from '@/services/adminService'
 import type { PublishStatus, University } from '@/types/domain'
@@ -53,14 +53,15 @@ function createEmptyUniversity(): UniversityFormState {
 }
 
 export function AdminUniversitiesPage() {
-  const { dbRevision } = useCms()
   const { lang, pick, t } = useLanguage()
   const { notify } = useToast()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<PublishStatus | 'ALL'>('ALL')
+  const [reloadKey, setReloadKey] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [items, setItems] = useState<University[]>([])
 
   const [modalOpen, setModalOpen] = useState(false)
@@ -68,17 +69,21 @@ export function AdminUniversitiesPage() {
   const [form, setForm] = useState<UniversityFormState>(createEmptyUniversity)
   const [errors, setErrors] = useState<Record<string, string>>({})
 
-  const [mediaTarget, setMediaTarget] = useState<'logo' | 'cover' | 'gallery' | null>(null)
+  const [mediaTarget, setMediaTarget] = useState<'logo' | 'gallery' | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<University | null>(null)
   const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
     let active = true
     setLoading(true)
+    setLoadError(null)
     adminService
       .listUniversities({ q: query, status: statusFilter })
       .then((list) => {
         if (active) setItems(list)
+      })
+      .catch(() => {
+        if (active) setLoadError(t.universities.errorDesc)
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -86,7 +91,7 @@ export function AdminUniversitiesPage() {
     return () => {
       active = false
     }
-  }, [query, statusFilter, dbRevision])
+  }, [query, statusFilter, reloadKey, t.universities.errorDesc])
 
   useEffect(() => {
     if (searchParams.get('new') === '1') {
@@ -104,7 +109,12 @@ export function AdminUniversitiesPage() {
   }
 
   const openEdit = (u: University) => {
-    setForm({ ...u, officialWebsiteUrl: u.officialWebsiteUrl ?? '' })
+    setForm({
+      ...u,
+      officialWebsiteUrl: u.officialWebsiteUrl ?? '',
+      generalAdmissionEn: u.generalAdmissionEn ?? '',
+      generalAdmissionAr: u.generalAdmissionAr ?? '',
+    })
     setErrors({})
     setModalOpen(true)
   }
@@ -112,14 +122,20 @@ export function AdminUniversitiesPage() {
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
     const nextErrors: Record<string, string> = {}
-    if (!form.nameEn.trim()) nextErrors.nameEn = t.admin.common.errNameEn
-    if (!form.nameAr.trim()) nextErrors.nameAr = t.admin.common.errNameAr
-    if (!form.slug.trim() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug.trim())) {
+    const effectiveFullEn = form.fullDescEn.trim() || form.shortDescEn.trim()
+    const effectiveFullAr = form.fullDescAr.trim() || form.shortDescAr.trim()
+
+    if (form.nameEn.trim().length < 2) nextErrors.nameEn = t.admin.common.errNameEn
+    if (form.nameAr.trim().length < 2) nextErrors.nameAr = t.admin.common.errNameAr
+    if (form.slug.trim().length < 2 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug.trim())) {
       nextErrors.slug = t.admin.common.errSlug
     }
-    if (!form.city.trim()) nextErrors.city = t.admin.common.errCity
-    if (!form.shortDescEn.trim()) nextErrors.shortDescEn = t.admin.common.errShortDescEn
-    if (!form.shortDescAr.trim()) nextErrors.shortDescAr = t.admin.common.errShortDescAr
+    if (form.city.trim().length < 2) nextErrors.city = t.admin.common.errCity
+    if (form.shortDescEn.trim().length < 5) nextErrors.shortDescEn = t.admin.common.errShortDescEn
+    if (form.shortDescAr.trim().length < 5) nextErrors.shortDescAr = t.admin.common.errShortDescAr
+    if (effectiveFullEn.length < 10) nextErrors.fullDescEn = t.admin.common.errFullDescEn
+    if (effectiveFullAr.length < 10) nextErrors.fullDescAr = t.admin.common.errFullDescAr
+
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
       notify(t.admin.common.validationError, 'error')
@@ -132,13 +148,25 @@ export function AdminUniversitiesPage() {
         ...form,
         slug: form.slug.trim().toLowerCase(),
         officialWebsiteUrl: form.officialWebsiteUrl?.trim() || null,
-        fullDescEn: form.fullDescEn.trim() || form.shortDescEn.trim(),
-        fullDescAr: form.fullDescAr.trim() || form.shortDescAr.trim(),
+        fullDescEn: effectiveFullEn,
+        fullDescAr: effectiveFullAr,
+        generalAdmissionEn: form.generalAdmissionEn?.trim() || null,
+        generalAdmissionAr: form.generalAdmissionAr?.trim() || null,
       })
       notify(form.id ? t.admin.common.savedToast : t.admin.common.createdToast, 'success')
       setModalOpen(false)
-    } catch {
-      notify(t.admin.common.errSaveFailed, 'error')
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.status === 409 || err.code === 'DUPLICATE_RECORD') {
+          setErrors((prev) => ({ ...prev, slug: t.admin.common.errDuplicateSlug }))
+          notify(t.admin.common.errDuplicateSlug, 'error')
+        } else {
+          notify(err.message || t.admin.common.errSaveFailed, 'error')
+        }
+      } else {
+        notify(t.admin.common.errSaveFailed, 'error')
+      }
     } finally {
       setSaving(false)
     }
@@ -151,12 +179,20 @@ export function AdminUniversitiesPage() {
       await adminService.deleteUniversity(deleteTarget.id)
       notify(t.admin.common.deletedToast, 'success')
       setDeleteTarget(null)
+      setReloadKey((k) => k + 1)
     } catch (err) {
-      const msg =
-        err instanceof Error && err.message.includes('programs reference it')
+      const isConstraintError =
+        (err instanceof ApiError &&
+          (err.status === 409 || err.code === 'RELATION_CONSTRAINT')) ||
+        (err instanceof Error && err.message.includes('programs reference it'))
+      notify(
+        isConstraintError
           ? t.admin.common.errUniversityHasPrograms
-          : t.admin.common.errDeleteFailed
-      notify(msg, 'error')
+          : err instanceof ApiError
+            ? err.message
+            : t.admin.common.errDeleteFailed,
+        'error'
+      )
     } finally {
       setDeleting(false)
     }
@@ -191,6 +227,13 @@ export function AdminUniversitiesPage() {
 
       {loading ? (
         <TableSkeleton rows={5} />
+      ) : loadError ? (
+        <ErrorState
+          title={t.universities.errorTitle}
+          description={loadError}
+          retryLabel={t.common.retry}
+          onRetry={() => setReloadKey((k) => k + 1)}
+        />
       ) : items.length === 0 ? (
         <EmptyState
           title={t.universities.emptyTitle}
@@ -380,20 +423,42 @@ export function AdminUniversitiesPage() {
                 onChange={(e) => setForm((prev) => ({ ...prev, shortDescAr: e.target.value }))}
               />
             </FieldWrapper>
-            <FieldWrapper label={t.admin.universities.fullDescEn}>
+            <FieldWrapper label={t.admin.universities.fullDescEn} error={errors.fullDescEn} required>
               <Textarea
                 dir="ltr"
                 rows={4}
                 value={form.fullDescEn}
+                hasError={Boolean(errors.fullDescEn)}
                 onChange={(e) => setForm((prev) => ({ ...prev, fullDescEn: e.target.value }))}
               />
             </FieldWrapper>
-            <FieldWrapper label={t.admin.universities.fullDescAr}>
+            <FieldWrapper label={t.admin.universities.fullDescAr} error={errors.fullDescAr} required>
               <Textarea
                 dir="rtl"
                 rows={4}
                 value={form.fullDescAr}
+                hasError={Boolean(errors.fullDescAr)}
                 onChange={(e) => setForm((prev) => ({ ...prev, fullDescAr: e.target.value }))}
+              />
+            </FieldWrapper>
+            <FieldWrapper label={t.admin.universities.generalAdmissionEn}>
+              <Textarea
+                dir="ltr"
+                rows={3}
+                value={form.generalAdmissionEn ?? ''}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, generalAdmissionEn: e.target.value }))
+                }
+              />
+            </FieldWrapper>
+            <FieldWrapper label={t.admin.universities.generalAdmissionAr}>
+              <Textarea
+                dir="rtl"
+                rows={3}
+                value={form.generalAdmissionAr ?? ''}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, generalAdmissionAr: e.target.value }))
+                }
               />
             </FieldWrapper>
           </div>
@@ -419,63 +484,32 @@ export function AdminUniversitiesPage() {
             <h3 className="text-sm font-bold text-[var(--text-primary)]">
               {t.admin.universities.mediaAssets}
             </h3>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-[var(--text-secondary)]">
-                  {t.admin.universities.logoLabel}
-                </p>
-                <div className="flex flex-wrap items-center gap-3">
-                  {form.logoUrl ? (
-                    <img
-                      src={form.logoUrl}
-                      alt=""
-                      className="h-14 w-14 rounded-lg border border-[var(--border-default)] bg-white object-contain p-1"
-                    />
-                  ) : null}
-                  <Button type="button" variant="outline" size="sm" onClick={() => setMediaTarget('logo')}>
-                    <ImagePlus className="h-4 w-4" aria-hidden="true" />
-                    <span>{t.admin.common.pickFromMedia}</span>
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-[var(--text-secondary)]">
+                {t.admin.universities.logoLabel}
+              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                {form.logoUrl ? (
+                  <img
+                    src={form.logoUrl}
+                    alt=""
+                    className="h-14 w-14 rounded-lg border border-[var(--border-default)] bg-white object-contain p-1"
+                  />
+                ) : null}
+                <Button type="button" variant="outline" size="sm" onClick={() => setMediaTarget('logo')}>
+                  <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                  <span>{t.admin.common.pickFromMedia}</span>
+                </Button>
+                {form.logoUrl ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setForm((prev) => ({ ...prev, logoUrl: null }))}
+                  >
+                    {t.admin.common.clearImage}
                   </Button>
-                  {form.logoUrl ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setForm((prev) => ({ ...prev, logoUrl: null }))}
-                    >
-                      {t.admin.common.clearImage}
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-xs font-semibold text-[var(--text-secondary)]">
-                  {t.admin.universities.coverLabel}
-                </p>
-                <div className="flex flex-wrap items-center gap-3">
-                  {form.coverImageUrl ? (
-                    <img
-                      src={form.coverImageUrl}
-                      alt=""
-                      className="h-14 w-24 rounded-lg border border-[var(--border-default)] object-cover"
-                    />
-                  ) : null}
-                  <Button type="button" variant="outline" size="sm" onClick={() => setMediaTarget('cover')}>
-                    <ImagePlus className="h-4 w-4" aria-hidden="true" />
-                    <span>{t.admin.common.pickFromMedia}</span>
-                  </Button>
-                  {form.coverImageUrl ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setForm((prev) => ({ ...prev, coverImageUrl: null }))}
-                    >
-                      {t.admin.common.clearImage}
-                    </Button>
-                  ) : null}
-                </div>
+                ) : null}
               </div>
             </div>
 
@@ -544,18 +578,10 @@ export function AdminUniversitiesPage() {
         open={mediaTarget !== null}
         onClose={() => setMediaTarget(null)}
         defaultFolder="universities"
-        selectedUrl={
-          mediaTarget === 'logo'
-            ? form.logoUrl
-            : mediaTarget === 'cover'
-              ? form.coverImageUrl
-              : null
-        }
+        selectedUrl={mediaTarget === 'logo' ? form.logoUrl : null}
         onSelect={(url) => {
           if (mediaTarget === 'logo') {
             setForm((prev) => ({ ...prev, logoUrl: url }))
-          } else if (mediaTarget === 'cover') {
-            setForm((prev) => ({ ...prev, coverImageUrl: url }))
           } else if (mediaTarget === 'gallery') {
             setForm((prev) => ({
               ...prev,

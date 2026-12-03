@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, MapPin } from 'lucide-react'
+import { ArrowRight, BookOpen, Building2, MapPin } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Badge } from '@/components/ui/Badge'
 import { ButtonLink } from '@/components/ui/Button'
@@ -15,6 +15,7 @@ export function UniversityCard({ university }: UniversityCardProps) {
   const { lang, pick, t } = useLanguage()
   const name = pick(university.nameEn, university.nameAr)
   const desc = pick(university.shortDescEn, university.shortDescAr)
+  const coverUrl = university.coverImageUrl ?? university.galleryUrls?.[0] ?? null
   const faculties = pick(
     university.facultiesEn.join('|||'),
     university.facultiesAr.join('|||')
@@ -24,15 +25,19 @@ export function UniversityCard({ university }: UniversityCardProps) {
 
   return (
     <Card className="group flex h-full flex-col overflow-hidden transition-shadow duration-200 hover:shadow-md">
-      <div className="relative aspect-[16/9] overflow-hidden bg-[var(--bg-subtle)]">
-        {university.coverImageUrl ? (
+      <div className="relative aspect-[16/9] overflow-hidden bg-gradient-to-br from-[#211D43] via-[#2D2758] to-[#161332]">
+        {coverUrl ? (
           <img
-            src={university.coverImageUrl}
+            src={coverUrl}
             alt={name}
             loading="lazy"
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
-        ) : null}
+        ) : (
+          <div className="flex h-full w-full items-center justify-center opacity-20">
+            <Building2 className="h-14 w-14 text-[#FFC301]" aria-hidden="true" />
+          </div>
+        )}
         <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#161332]/70 to-transparent" />
         <div className="absolute top-3 start-3 flex flex-wrap items-center gap-1.5">
           {university.isFeatured ? <Badge tone="gold">{t.common.featured}</Badge> : null}
@@ -105,19 +110,24 @@ export function FeaturedUniversitySpotlight({ university }: UniversityCardProps)
   const { lang, pick, t } = useLanguage()
   const name = pick(university.nameEn, university.nameAr)
   const desc = pick(university.shortDescEn, university.shortDescAr)
+  const coverUrl = university.coverImageUrl ?? university.galleryUrls?.[0] ?? null
   const faculties = (university.facultiesEn.length ? pick(university.facultiesEn.join('|||'), university.facultiesAr.join('|||')).split('|||') : []).filter(Boolean)
 
   return (
     <Card className="overflow-hidden border-[var(--border-default)]">
       <div className="grid grid-cols-1 lg:grid-cols-12">
-        <div className="relative min-h-[240px] bg-[var(--bg-subtle)] lg:col-span-6">
-          {university.coverImageUrl ? (
+        <div className="relative min-h-[240px] bg-gradient-to-br from-[#211D43] via-[#2D2758] to-[#161332] lg:col-span-6">
+          {coverUrl ? (
             <img
-              src={university.coverImageUrl}
+              src={coverUrl}
               alt={name}
               className="h-full w-full object-cover"
             />
-          ) : null}
+          ) : (
+            <div className="flex h-full min-h-[240px] w-full items-center justify-center opacity-20">
+              <Building2 className="h-20 w-20 text-[#FFC301]" aria-hidden="true" />
+            </div>
+          )}
           {university.logoUrl ? (
             <div className="absolute top-4 start-4 h-14 w-14 overflow-hidden rounded-xl border border-white bg-white p-1.5 shadow-sm">
               <img src={university.logoUrl} alt="" className="h-full w-full object-contain" />

@@ -1,4 +1,4 @@
-import { ArrowLeft, Eye, EyeOff, Globe, Lock, Moon, Sparkles, Sun } from 'lucide-react'
+import { ArrowLeft, Eye, EyeOff, Globe, Loader2, Lock, Moon, Sun } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Alert } from '@/components/ui/Alert'
@@ -7,12 +7,15 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { FieldWrapper, Input } from '@/components/ui/FormControls'
 import { PageTransition } from '@/components/ui/PageTransition'
-import { useCms } from '@/context/CmsContext'
+import { useAuth } from '@/context/AuthContext'
 import { useLanguage } from '@/context/LanguageContext'
 import { useTheme } from '@/context/ThemeContext'
+import { ApiError } from '@/lib/api'
+
+const EMAIL_PATTERN = /^\S+@\S+\.\S+$/
 
 export function AdminLoginPage() {
-  const { adminSession, loginAdmin } = useCms()
+  const { admin, isLoading: authLoading, login } = useAuth()
   const { toggleLang, t } = useLanguage()
   const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
@@ -21,48 +24,61 @@ export function AdminLoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [simulateError, setSimulateError] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({})
 
-  if (adminSession) {
-    return <Navigate to="/admin" replace />
-  }
-
   const fromPath = (location.state as { from?: string } | null)?.from || '/admin'
 
-  const handleFillDemo = () => {
-    setEmail('admin@ideolearn-demo.example')
-    setPassword('IdeoLearnDemo#2026')
-    setFieldErrors({})
-    setFormError(null)
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[var(--bg-canvas)] px-4 text-center">
+        <Loader2 className="h-7 w-7 animate-spin text-[var(--brand-navy)] dark:text-[var(--brand-gold)]" aria-hidden="true" />
+        <p className="text-sm font-medium text-[var(--text-secondary)]">
+          {t.admin.login.verifyingSession}
+        </p>
+      </div>
+    )
+  }
+
+  if (admin) {
+    return <Navigate to={fromPath} replace />
   }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
+    const normalizedEmail = email.trim().toLowerCase()
     const nextErrors: { email?: string; password?: string } = {}
-    if (!email.trim() || !email.includes('@')) {
+    if (!normalizedEmail || !EMAIL_PATTERN.test(normalizedEmail)) {
       nextErrors.email = t.admin.login.errorInvalid
     }
-    if (password.trim().length < 6) {
+    if (password.length < 1 || password.length > 128) {
       nextErrors.password = t.admin.login.errorInvalid
     }
     setFieldErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
 
-    setLoading(true)
+    setSubmitting(true)
     setFormError(null)
     try {
-      await loginAdmin(email, password, simulateError)
-      navigate(fromPath, { replace: true })
+      await login(normalizedEmail, password)
+      void navigate(fromPath, { replace: true })
     } catch (err) {
-      const code = err instanceof Error ? err.message : ''
-      setFormError(
-        code === 'SIMULATED_AUTH_ERROR' ? t.admin.login.errorSimulated : t.admin.login.errorInvalid
-      )
+      if (err instanceof ApiError) {
+        if (err.status === 429 || err.code === 'RATE_LIMIT_EXCEEDED') {
+          setFormError(t.admin.login.errorRateLimited)
+        } else if (err.status === 401 || err.code === 'INVALID_CREDENTIALS') {
+          setFormError(t.admin.login.errorCredentials)
+        } else if (err.status === 0 || err.code === 'NETWORK_ERROR') {
+          setFormError(t.admin.login.errorNetwork)
+        } else {
+          setFormError(err.message || t.admin.login.errorCredentials)
+        }
+      } else {
+        setFormError(t.admin.login.errorNetwork)
+      }
     } finally {
-      setLoading(false)
+      setSubmitting(false)
     }
   }
 
@@ -112,18 +128,6 @@ export function AdminLoginPage() {
             </p>
           </div>
 
-          <Alert tone="info" title={t.admin.login.demoHintTitle} className="mb-5">
-            <p>{t.admin.login.demoHintDesc}</p>
-            <button
-              type="button"
-              onClick={handleFillDemo}
-              className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold underline cursor-pointer"
-            >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t.admin.login.fillDemo}</span>
-            </button>
-          </Alert>
-
           {formError ? (
             <Alert tone="danger" className="mb-5">
               {formError}
@@ -145,7 +149,7 @@ export function AdminLoginPage() {
                 value={email}
                 hasError={Boolean(fieldErrors.email)}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@ideolearn-demo.example"
+                placeholder="admin@ideolearn.com"
               />
             </FieldWrapper>
 
@@ -184,19 +188,9 @@ export function AdminLoginPage() {
               </div>
             </FieldWrapper>
 
-            <label className="flex cursor-pointer items-center gap-2 pt-1 text-xs text-[var(--text-muted)]">
-              <input
-                type="checkbox"
-                checked={simulateError}
-                onChange={(e) => setSimulateError(e.target.checked)}
-                className="h-4 w-4 rounded border-[var(--border-default)]"
-              />
-              <span>{t.admin.login.simulateErrorToggle}</span>
-            </label>
-
-            <Button type="submit" variant="primary" size="lg" isLoading={loading} className="w-full">
+            <Button type="submit" variant="primary" size="lg" isLoading={submitting} className="w-full">
               <Lock className="h-4 w-4" aria-hidden="true" />
-              <span>{loading ? t.admin.login.signingIn : t.admin.login.signIn}</span>
+              <span>{submitting ? t.admin.login.signingIn : t.admin.login.signIn}</span>
             </Button>
           </form>
         </Card>

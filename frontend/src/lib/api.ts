@@ -39,6 +39,15 @@ export interface ApiRequestOptions {
   body?: unknown
   headers?: HeadersInit
   signal?: AbortSignal
+  skipUnauthorizedHandler?: boolean
+}
+
+export type UnauthorizedHandler = (context: { path: string; error: ApiError }) => void
+
+let unauthorizedHandler: UnauthorizedHandler | null = null
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler
 }
 
 const RAW_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1'
@@ -113,12 +122,20 @@ export async function apiRequest<TData, TMeta = undefined>(
 
   if (!response.ok || !parsed || parsed.success === false) {
     const errorBody = parsed && parsed.success === false ? parsed.error : undefined
-    throw new ApiError(
+    const apiError = new ApiError(
       response.status,
       errorBody?.code ?? `HTTP_${response.status}`,
       errorBody?.message ?? (response.statusText || 'Request failed'),
       errorBody?.details
     )
+    if (
+      response.status === 401 &&
+      !options.skipUnauthorizedHandler &&
+      unauthorizedHandler
+    ) {
+      unauthorizedHandler({ path, error: apiError })
+    }
+    throw apiError
   }
 
   return {

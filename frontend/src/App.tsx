@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ScrollManager } from '@/components/routing/ScrollManager'
 import { TableSkeleton } from '@/components/ui/States'
+import { AuthProvider } from '@/context/AuthContext'
 import { CmsProvider } from '@/context/CmsContext'
 import { LanguageProvider } from '@/context/LanguageContext'
 import { ThemeProvider } from '@/context/ThemeContext'
@@ -66,9 +67,10 @@ export function App() {
     <ThemeProvider>
       <LanguageProvider>
         <ToastProvider>
-          <CmsProvider>
-            <BrowserRouter>
-              <ScrollManager />
+          <BrowserRouter>
+            <AuthProvider>
+              <CmsProvider>
+                <ScrollManager />
               <Suspense fallback={<AdminFallback />}>
                 <Routes>
                   {/* Public Student Website */}
@@ -103,10 +105,11 @@ export function App() {
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </Suspense>
-            </BrowserRouter>
-          </CmsProvider>
-        </ToastProvider>
-      </LanguageProvider>
+            </CmsProvider>
+          </AuthProvider>
+        </BrowserRouter>
+      </ToastProvider>
+    </LanguageProvider>
     </ThemeProvider>
   )
 }

@@ -1,3 +1,13 @@
+import { api } from '@/lib/api'
+import {
+  buildQueryString,
+  mapProgramFromApi,
+  mapUniversityFromApi,
+  toProgramApiPayload,
+  toUniversityApiPayload,
+  type BackendProgram,
+  type BackendUniversity,
+} from '@/services/catalogMappers'
 import { appendAuditLog, delayMock, getDb, persistDb } from '@/services/mockDatabase'
 import type {
   Article,
@@ -49,169 +59,51 @@ export const adminService: AdminDataGateway = {
   },
 
   async listUniversities(query: AdminListQuery = {}): Promise<University[]> {
-    await delayMock(90)
-    let items = [...getDb().universities]
-    if (query.status && query.status !== 'ALL') {
-      items = items.filter((u) => u.status === query.status)
-    }
-    if (query.q?.trim()) {
-      const term = query.q.trim().toLowerCase()
-      items = items.filter(
-        (u) =>
-          u.nameEn.toLowerCase().includes(term) ||
-          u.nameAr.toLowerCase().includes(term) ||
-          u.slug.toLowerCase().includes(term) ||
-          u.city.toLowerCase().includes(term)
-      )
-    }
-    return items.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+    const qs = buildQueryString({
+      q: query.q?.trim(),
+      status: query.status,
+    })
+    const rawList = await api.get<BackendUniversity[]>(`/admin/universities${qs}`)
+    return rawList.map(mapUniversityFromApi)
   },
 
   async saveUniversity(input): Promise<University> {
-    await delayMock(150)
-    const db = getDb()
-    const now = new Date().toISOString()
-
-    if (input.id) {
-      const existing = db.universities.find((u) => u.id === input.id)
-      if (!existing) throw new Error('University record not found')
-      const updated: University = { ...existing, ...input, id: existing.id, updatedAt: now }
-      persistDb({
-        ...db,
-        universities: db.universities.map((u) => (u.id === existing.id ? updated : u)),
-      })
-      appendAuditLog('UPDATE', 'university', updated.id, {
-        slug: updated.slug,
-        status: updated.status,
-      })
-      return updated
-    }
-
-    const created: University = {
-      ...input,
-      id: makeId('uni'),
-      createdAt: now,
-      updatedAt: now,
-    }
-    persistDb({
-      ...db,
-      universities: [created, ...db.universities],
-    })
-    appendAuditLog('CREATE', 'university', created.id, {
-      slug: created.slug,
-      status: created.status,
-    })
-    return created
+    const payload = toUniversityApiPayload(input)
+    const raw = input.id
+      ? await api.patch<BackendUniversity>(
+          `/admin/universities/${encodeURIComponent(input.id)}`,
+          payload
+        )
+      : await api.post<BackendUniversity>('/admin/universities', payload)
+    return mapUniversityFromApi(raw)
   },
 
   async deleteUniversity(id: string): Promise<void> {
-    await delayMock(120)
-    const db = getDb()
-    const target = db.universities.find((u) => u.id === id)
-    if (!target) return
-    const hasPrograms = db.programs.some((p) => p.universityId === id)
-    if (hasPrograms) {
-      throw new Error('Cannot delete a university while programs reference it. Delete or reassign its programs first.')
-    }
-    persistDb({
-      ...db,
-      universities: db.universities.filter((u) => u.id !== id),
-    })
-    appendAuditLog('DELETE', 'university', id, { slug: target.slug, nameEn: target.nameEn })
+    await api.delete(`/admin/universities/${encodeURIComponent(id)}`)
   },
 
   async listPrograms(query: AdminListQuery & { universityId?: string } = {}): Promise<ProgramWithUniversity[]> {
-    await delayMock(100)
-    const db = getDb()
-    const uniMap = new Map(db.universities.map((u) => [u.id, u]))
-
-    let items = db.programs
-      .filter((p) => uniMap.has(p.universityId))
-      .map((p) => {
-        const u = uniMap.get(p.universityId)!
-        return {
-          ...p,
-          university: {
-            id: u.id,
-            slug: u.slug,
-            nameEn: u.nameEn,
-            nameAr: u.nameAr,
-            city: u.city,
-            country: u.country,
-            logoUrl: u.logoUrl,
-            officialWebsiteUrl: u.officialWebsiteUrl,
-          },
-        }
-      })
-
-    if (query.status && query.status !== 'ALL') {
-      items = items.filter((p) => p.status === query.status)
-    }
-    if (query.universityId && query.universityId !== 'ALL') {
-      items = items.filter((p) => p.universityId === query.universityId)
-    }
-    if (query.q?.trim()) {
-      const term = query.q.trim().toLowerCase()
-      items = items.filter(
-        (p) =>
-          p.nameEn.toLowerCase().includes(term) ||
-          p.nameAr.toLowerCase().includes(term) ||
-          p.slug.toLowerCase().includes(term) ||
-          p.university.nameEn.toLowerCase().includes(term)
-      )
-    }
-    return items.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+    const qs = buildQueryString({
+      q: query.q?.trim(),
+      universityId: query.universityId,
+      status: query.status,
+      page: 1,
+      limit: 100,
+    })
+    const rawList = await api.get<BackendProgram[]>(`/admin/programs${qs}`)
+    return rawList.map((p) => mapProgramFromApi(p))
   },
 
   async saveProgram(input): Promise<Program> {
-    await delayMock(150)
-    const db = getDb()
-    const now = new Date().toISOString()
-
-    if (input.id) {
-      const existing = db.programs.find((p) => p.id === input.id)
-      if (!existing) throw new Error('Program record not found')
-      const updated: Program = { ...existing, ...input, id: existing.id, updatedAt: now }
-      persistDb({
-        ...db,
-        programs: db.programs.map((p) => (p.id === existing.id ? updated : p)),
-      })
-      appendAuditLog('UPDATE', 'program', updated.id, {
-        slug: updated.slug,
-        universityId: updated.universityId,
-        status: updated.status,
-      })
-      return updated
-    }
-
-    const created: Program = {
-      ...input,
-      id: makeId('prog'),
-      createdAt: now,
-      updatedAt: now,
-    }
-    persistDb({
-      ...db,
-      programs: [created, ...db.programs],
-    })
-    appendAuditLog('CREATE', 'program', created.id, {
-      slug: created.slug,
-      universityId: created.universityId,
-      status: created.status,
-    })
-    return created
+    const payload = toProgramApiPayload(input)
+    const raw = input.id
+      ? await api.patch<BackendProgram>(`/admin/programs/${encodeURIComponent(input.id)}`, payload)
+      : await api.post<BackendProgram>('/admin/programs', payload)
+    return mapProgramFromApi(raw)
   },
 
   async deleteProgram(id: string): Promise<void> {
-    await delayMock(120)
-    const db = getDb()
-    const target = db.programs.find((p) => p.id === id)
-    if (!target) return
-    persistDb({
-      ...db,
-      programs: db.programs.filter((p) => p.id !== id),
-    })
-    appendAuditLog('DELETE', 'program', id, { slug: target.slug, nameEn: target.nameEn })
+    await api.delete(`/admin/programs/${encodeURIComponent(id)}`)
   },
 
   async listServices(): Promise<Service[]> {

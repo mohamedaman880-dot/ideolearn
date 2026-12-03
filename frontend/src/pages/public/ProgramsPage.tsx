@@ -5,19 +5,16 @@ import { ProgramCard } from '@/components/domain/ProgramCard'
 import { Button } from '@/components/ui/Button'
 import { FieldWrapper, SearchField, Select } from '@/components/ui/FormControls'
 import { Pagination } from '@/components/ui/Pagination'
-import { CardGridSkeleton, EmptyState } from '@/components/ui/States'
-import { useCms } from '@/context/CmsContext'
+import { CardGridSkeleton, EmptyState, ErrorState } from '@/components/ui/States'
 import { useLanguage } from '@/context/LanguageContext'
-import { localizeFaculty, localizeIntakeMonth } from '@/lib/utils'
+import { localizeCity, localizeFaculty } from '@/lib/utils'
 import { publicService } from '@/services/publicService'
-import type { DegreeLevel, ProgramWithUniversity, University } from '@/types/domain'
-import type { PublicProgramsQuery } from '@/types/services'
+import type { ProgramWithUniversity, University } from '@/types/domain'
 
-const DEGREE_LEVELS: DegreeLevel[] = ['BACHELOR', 'MASTER', 'DIPLOMA', 'FOUNDATION']
-const INTAKE_MONTHS = ['January', 'May', 'September']
+const DURATION_OPTIONS = [2, 3, 4, 5, 6]
+const MAX_TUITION_OPTIONS = [1500, 2500, 4000, 6000]
 
 export function ProgramsPage() {
-  const { dbRevision } = useCms()
   const { lang, pick, t } = useLanguage()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -25,36 +22,51 @@ export function ProgramsPage() {
   const [universitySlug, setUniversitySlug] = useState(
     () => searchParams.get('university') ?? 'ALL'
   )
-  const [degreeLevel, setDegreeLevel] = useState<DegreeLevel | 'ALL'>(
-    () => (searchParams.get('degree') as DegreeLevel) || 'ALL'
+  const [city, setCity] = useState(() => searchParams.get('city') ?? 'ALL')
+  const [durationYears, setDurationYears] = useState(
+    () => searchParams.get('duration') ?? 'ALL'
   )
-  const [intake, setIntake] = useState(() => searchParams.get('intake') ?? 'ALL')
+  const [maxTuition, setMaxTuition] = useState(
+    () => searchParams.get('maxTuition') ?? 'ALL'
+  )
   const [faculty, setFaculty] = useState(() => searchParams.get('faculty') ?? 'ALL')
-  const [sort, setSort] = useState<NonNullable<PublicProgramsQuery['sort']>>('newest')
   const [page, setPage] = useState(1)
+  const [reloadKey, setReloadKey] = useState(0)
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
 
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [items, setItems] = useState<ProgramWithUniversity[]>([])
   const [total, setTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [universities, setUniversities] = useState<University[]>([])
+  const [cities, setCities] = useState<string[]>(['Kigali', 'Huye', 'Musanze'])
 
   useEffect(() => {
-    publicService.listUniversities({ limit: 50 }).then((res) => setUniversities(res.items))
-  }, [dbRevision])
+    publicService
+      .listUniversities({ limit: 50 })
+      .then((res) => {
+        setUniversities(res.items)
+        const uniqueCities = Array.from(new Set(res.items.map((u) => u.city))).sort()
+        if (uniqueCities.length) setCities(uniqueCities)
+      })
+      .catch(() => {
+        // Keep fallback options if directory request fails
+      })
+  }, [reloadKey])
 
   useEffect(() => {
     let active = true
     setLoading(true)
+    setError(null)
     publicService
       .listPrograms({
         q: query,
         universitySlug: universitySlug === 'ALL' ? undefined : universitySlug,
-        degreeLevel: degreeLevel === 'ALL' ? undefined : degreeLevel,
-        intake: intake === 'ALL' ? undefined : intake,
+        city: city === 'ALL' ? undefined : city,
+        durationYears: durationYears === 'ALL' ? undefined : Number(durationYears),
+        maxTuition: maxTuition === 'ALL' ? undefined : Number(maxTuition),
         faculty: faculty === 'ALL' ? undefined : faculty,
-        sort,
         page,
         limit: 6,
       })
@@ -64,6 +76,10 @@ export function ProgramsPage() {
         setTotal(res.meta.total)
         setTotalPages(res.meta.totalPages)
       })
+      .catch(() => {
+        if (!active) return
+        setError(t.programs.errorDesc)
+      })
       .finally(() => {
         if (active) setLoading(false)
       })
@@ -71,20 +87,22 @@ export function ProgramsPage() {
     return () => {
       active = false
     }
-  }, [query, universitySlug, degreeLevel, intake, faculty, sort, page, dbRevision])
+  }, [query, universitySlug, city, durationYears, maxTuition, faculty, page, reloadKey, t.programs.errorDesc])
 
   const syncParams = (next: {
     q?: string
     university?: string
-    degree?: string
-    intake?: string
+    city?: string
+    duration?: string
+    maxTuition?: string
     faculty?: string
   }) => {
     const params = new URLSearchParams()
     if (next.q?.trim()) params.set('q', next.q.trim())
     if (next.university && next.university !== 'ALL') params.set('university', next.university)
-    if (next.degree && next.degree !== 'ALL') params.set('degree', next.degree)
-    if (next.intake && next.intake !== 'ALL') params.set('intake', next.intake)
+    if (next.city && next.city !== 'ALL') params.set('city', next.city)
+    if (next.duration && next.duration !== 'ALL') params.set('duration', next.duration)
+    if (next.maxTuition && next.maxTuition !== 'ALL') params.set('maxTuition', next.maxTuition)
     if (next.faculty && next.faculty !== 'ALL') params.set('faculty', next.faculty)
     setSearchParams(params, { replace: true })
   }
@@ -92,10 +110,10 @@ export function ProgramsPage() {
   const clearAll = () => {
     setQuery('')
     setUniversitySlug('ALL')
-    setDegreeLevel('ALL')
-    setIntake('ALL')
+    setCity('ALL')
+    setDurationYears('ALL')
+    setMaxTuition('ALL')
     setFaculty('ALL')
-    setSort('newest')
     setPage(1)
     setSearchParams({}, { replace: true })
   }
@@ -103,8 +121,9 @@ export function ProgramsPage() {
   const hasFilters =
     Boolean(query) ||
     universitySlug !== 'ALL' ||
-    degreeLevel !== 'ALL' ||
-    intake !== 'ALL' ||
+    city !== 'ALL' ||
+    durationYears !== 'ALL' ||
+    maxTuition !== 'ALL' ||
     faculty !== 'ALL'
 
   const filterControls = (
@@ -116,7 +135,7 @@ export function ProgramsPage() {
             const val = e.target.value
             setUniversitySlug(val)
             setPage(1)
-            syncParams({ q: query, university: val, degree: degreeLevel, intake, faculty })
+            syncParams({ q: query, university: val, city, duration: durationYears, maxTuition, faculty })
           }}
         >
           <option value="ALL">{t.programs.allUniversities}</option>
@@ -128,57 +147,60 @@ export function ProgramsPage() {
         </Select>
       </FieldWrapper>
 
-      <FieldWrapper label={t.programs.degreeFilter}>
+      <FieldWrapper label={t.programs.cityFilter}>
         <Select
-          value={degreeLevel}
-          onChange={(e) => {
-            const val = e.target.value as DegreeLevel | 'ALL'
-            setDegreeLevel(val)
-            setPage(1)
-            syncParams({ q: query, university: universitySlug, degree: val, intake, faculty })
-          }}
-        >
-          <option value="ALL">{t.programs.allDegrees}</option>
-          {DEGREE_LEVELS.map((level) => (
-            <option key={level} value={level}>
-              {t.programs.degrees[level]}
-            </option>
-          ))}
-        </Select>
-      </FieldWrapper>
-
-      <FieldWrapper label={t.programs.intakeFilter}>
-        <Select
-          value={intake}
+          value={city}
           onChange={(e) => {
             const val = e.target.value
-            setIntake(val)
+            setCity(val)
             setPage(1)
-            syncParams({ q: query, university: universitySlug, degree: degreeLevel, intake: val, faculty })
+            syncParams({ q: query, university: universitySlug, city: val, duration: durationYears, maxTuition, faculty })
           }}
         >
-          <option value="ALL">{t.programs.allIntakes}</option>
-          {INTAKE_MONTHS.map((m) => (
-            <option key={m} value={m}>
-              {localizeIntakeMonth(m, lang)}
+          <option value="ALL">{t.programs.allCities}</option>
+          {cities.map((c) => (
+            <option key={c} value={c}>
+              {localizeCity(c, lang)}
             </option>
           ))}
         </Select>
       </FieldWrapper>
 
-      <FieldWrapper label={t.programs.sortBy}>
+      <FieldWrapper label={t.programs.durationFilter}>
         <Select
-          value={sort}
+          value={durationYears}
           onChange={(e) => {
-            setSort(e.target.value as NonNullable<PublicProgramsQuery['sort']>)
+            const val = e.target.value
+            setDurationYears(val)
             setPage(1)
+            syncParams({ q: query, university: universitySlug, city, duration: val, maxTuition, faculty })
           }}
         >
-          <option value="newest">{t.programs.sortNewest}</option>
-          <option value="tuition-asc">{t.programs.sortTuitionAsc}</option>
-          <option value="tuition-desc">{t.programs.sortTuitionDesc}</option>
-          <option value="duration-asc">{t.programs.sortDurationAsc}</option>
-          <option value="name-asc">{t.programs.sortNameAsc}</option>
+          <option value="ALL">{t.programs.allDurations}</option>
+          {DURATION_OPTIONS.map((yrs) => (
+            <option key={yrs} value={String(yrs)}>
+              {yrs} {t.programs.yearsUnit}
+            </option>
+          ))}
+        </Select>
+      </FieldWrapper>
+
+      <FieldWrapper label={t.programs.maxTuitionFilter}>
+        <Select
+          value={maxTuition}
+          onChange={(e) => {
+            const val = e.target.value
+            setMaxTuition(val)
+            setPage(1)
+            syncParams({ q: query, university: universitySlug, city, duration: durationYears, maxTuition: val, faculty })
+          }}
+        >
+          <option value="ALL">{t.programs.anyTuition}</option>
+          {MAX_TUITION_OPTIONS.map((cap) => (
+            <option key={cap} value={String(cap)}>
+              {t.programs.underTuition.replace('{amount}', cap.toLocaleString())}
+            </option>
+          ))}
         </Select>
       </FieldWrapper>
     </div>
@@ -204,7 +226,7 @@ export function ProgramsPage() {
               onChange={(val) => {
                 setQuery(val)
                 setPage(1)
-                syncParams({ q: val, university: universitySlug, degree: degreeLevel, intake, faculty })
+                syncParams({ q: val, university: universitySlug, city, duration: durationYears, maxTuition, faculty })
               }}
               placeholder={t.programs.searchPlaceholder}
             />
@@ -237,7 +259,7 @@ export function ProgramsPage() {
               type="button"
               onClick={() => {
                 setFaculty('ALL')
-                syncParams({ q: query, university: universitySlug, degree: degreeLevel, intake, faculty: 'ALL' })
+                syncParams({ q: query, university: universitySlug, city, duration: durationYears, maxTuition, faculty: 'ALL' })
               }}
               className="inline-flex items-center gap-1 rounded-full bg-[var(--brand-gold-soft)] px-3 py-1 font-semibold text-[var(--text-primary)] cursor-pointer"
             >
@@ -292,6 +314,13 @@ export function ProgramsPage() {
       <div className="mt-8">
         {loading ? (
           <CardGridSkeleton count={6} />
+        ) : error ? (
+          <ErrorState
+            title={t.programs.errorTitle}
+            description={error}
+            retryLabel={t.common.retry}
+            onRetry={() => setReloadKey((k) => k + 1)}
+          />
         ) : items.length === 0 ? (
           <EmptyState
             title={t.programs.emptyTitle}

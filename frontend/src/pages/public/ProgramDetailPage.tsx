@@ -16,14 +16,13 @@ import {
   formatDateDisplay,
   localizeCity,
   localizeCountry,
-  localizeIntakeList,
 } from '@/lib/utils'
 import { publicService } from '@/services/publicService'
 import type { ProgramWithUniversity } from '@/types/domain'
 
 export function ProgramDetailPage() {
   const { slug } = useParams<{ slug: string }>()
-  const { dbRevision, siteSettings } = useCms()
+  const { siteSettings } = useCms()
   const { lang, pick, t } = useLanguage()
   const { notify } = useToast()
 
@@ -39,13 +38,16 @@ export function ProgramDetailPage() {
       .then((res) => {
         if (active) setProgram(res)
       })
+      .catch(() => {
+        if (active) setProgram(null)
+      })
       .finally(() => {
         if (active) setLoading(false)
       })
     return () => {
       active = false
     }
-  }, [slug, dbRevision])
+  }, [slug])
 
   if (loading) {
     return (
@@ -75,23 +77,25 @@ export function ProgramDetailPage() {
 
   const title = pick(program.nameEn, program.nameAr)
   const uniName = pick(program.university.nameEn, program.university.nameAr)
-  const degreeLabel = t.programs.degrees[program.degreeLevel]
+  const facultyLabel = pick(program.facultyEn, program.facultyAr)
   const description = pick(program.descriptionEn, program.descriptionAr)
   const requirements =
     lang === 'ar' && program.admissionRequirementsAr.length
       ? program.admissionRequirementsAr
       : program.admissionRequirementsEn
-  const combinations =
-    lang === 'ar' && program.acceptedSubjectCombinationsAr.length
-      ? program.acceptedSubjectCombinationsAr
-      : program.acceptedSubjectCombinationsEn
   const documents =
     lang === 'ar' && program.requiredDocumentsAr.length
       ? program.requiredDocumentsAr
       : program.requiredDocumentsEn
-  const durationLabel = pick(program.durationLabelEn, program.durationLabelAr)
-  const studyLang = pick(program.studyLanguageEn, program.studyLanguageAr)
+  const durationLabel =
+    pick(program.durationLabelEn ?? '', program.durationLabelAr ?? '') ||
+    `${program.durationYears} ${t.programs.yearsUnit}`
+  const currency = program.currency ?? 'USD'
   const additionalInfo = pick(program.additionalInfoEn ?? '', program.additionalInfoAr ?? '')
+  const applicationWindow =
+    program.appOpenDate || program.appCloseDate
+      ? `${formatDateDisplay(program.appOpenDate, lang, t.common.notSpecified)} — ${formatDateDisplay(program.appCloseDate, lang, t.common.notSpecified)}`
+      : t.common.notSpecified
 
   const handleCopyLink = async () => {
     try {
@@ -118,8 +122,7 @@ export function ProgramDetailPage() {
       {/* Program Title Header */}
       <Card className="border-[var(--border-default)] p-6 sm:p-8 text-start">
         <div className="flex flex-wrap items-center gap-2.5">
-          <Badge tone="navy">{degreeLabel}</Badge>
-          <Badge tone="neutral">{pick(program.facultyEn, program.facultyAr)}</Badge>
+          <Badge tone="navy">{facultyLabel}</Badge>
           <Badge tone="info">{t.common.sampleNoticeBadge}</Badge>
         </div>
 
@@ -139,10 +142,6 @@ export function ProgramDetailPage() {
             {localizeCountry(program.university.country, lang)}
           </span>
         </div>
-
-        <p className="mt-4 max-w-3xl text-base leading-relaxed text-[var(--text-secondary)]">
-          {pick(program.shortDescEn, program.shortDescAr)}
-        </p>
       </Card>
 
       {/* Main Content + Side Panel */}
@@ -182,37 +181,10 @@ export function ProgramDetailPage() {
             )}
           </Card>
 
-          {/* 3. Accepted Subject Combinations */}
-          <Card className="border-[var(--brand-navy)]/20 dark:border-[var(--brand-gold)]/30 p-6">
-            <h2 className="text-xl font-bold text-[var(--text-primary)]">
-              3. {t.programs.subjectCombinations}
-            </h2>
-            <p className="mt-1.5 text-sm text-[var(--text-muted)]">
-              {t.programs.subjectCombinationsHelp}
-            </p>
-            {combinations.length > 0 ? (
-              <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {combinations.map((combo, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-center gap-2.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-sm font-semibold text-[var(--text-primary)]"
-                  >
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--brand-gold)]" aria-hidden="true" />
-                    <span>{combo}</span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="mt-4 text-sm font-medium text-[var(--text-muted)]">
-                {t.common.notSpecified}
-              </p>
-            )}
-          </Card>
-
-          {/* 4. Required Documents */}
+          {/* 3. Required Documents */}
           <Card className="p-6">
             <h2 className="text-xl font-bold text-[var(--text-primary)]">
-              4. {t.programs.requiredDocuments}
+              3. {t.programs.requiredDocuments}
             </h2>
             {documents.length > 0 ? (
               <ul className="mt-4 space-y-2">
@@ -231,11 +203,11 @@ export function ProgramDetailPage() {
             )}
           </Card>
 
-          {/* 5 & 6. Duration & Study Language */}
+          {/* 4 & 5. Duration & Application Window */}
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <Card className="p-6">
               <h2 className="text-lg font-bold text-[var(--text-primary)]">
-                5. {t.programs.duration}
+                4. {t.programs.duration}
               </h2>
               <p className="mt-2 text-base font-semibold text-[var(--text-secondary)]">
                 {durationLabel || t.common.notSpecified}
@@ -243,28 +215,22 @@ export function ProgramDetailPage() {
             </Card>
             <Card className="p-6">
               <h2 className="text-lg font-bold text-[var(--text-primary)]">
-                6. {t.programs.language}
+                5. {t.programs.applicationWindow}
               </h2>
               <p className="mt-2 text-base font-semibold text-[var(--text-secondary)]">
-                {studyLang || t.common.notSpecified}
+                {applicationWindow}
               </p>
             </Card>
           </div>
 
-          {/* 7. Additional Information */}
+          {/* 6. Additional Information */}
           <Card className="p-6">
             <h2 className="text-xl font-bold text-[var(--text-primary)]">
-              7. {t.programs.additionalInfo}
+              6. {t.programs.additionalInfo}
             </h2>
-            <div className="mt-3 space-y-3 text-sm leading-relaxed text-[var(--text-secondary)]">
-              <p>{additionalInfo || t.common.notSpecified}</p>
-              <p className="text-xs text-[var(--text-muted)]">
-                <strong>{t.programs.applicationWindow}:</strong>{' '}
-                {program.appOpenDate || program.appCloseDate
-                  ? `${formatDateDisplay(program.appOpenDate, lang, t.common.notSpecified)} — ${formatDateDisplay(program.appCloseDate, lang, t.common.notSpecified)}`
-                  : t.common.notSpecified}
-              </p>
-            </div>
+            <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-[var(--text-secondary)]">
+              {additionalInfo || t.common.notSpecified}
+            </p>
           </Card>
         </div>
 
@@ -281,15 +247,15 @@ export function ProgramDetailPage() {
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-4 py-3">
-                <dt className="text-[var(--text-muted)]">{t.programs.degreeFilter}</dt>
-                <dd className="font-semibold text-[var(--text-primary)]">{degreeLabel}</dd>
+                <dt className="text-[var(--text-muted)]">{t.admin.programs.facultyCol}</dt>
+                <dd className="text-end font-semibold text-[var(--text-primary)]">{facultyLabel}</dd>
               </div>
               <div className="flex items-center justify-between gap-4 py-3">
                 <dt className="text-[var(--text-muted)]">{t.programs.annualTuition}</dt>
                 <dd dir="ltr" className="font-numeric text-base font-bold text-[var(--text-primary)]">
                   {formatCurrency(
                     program.annualTuition,
-                    program.currency,
+                    currency,
                     lang,
                     t.common.notSpecified
                   )}
@@ -300,7 +266,7 @@ export function ProgramDetailPage() {
                 <dd dir="ltr" className="font-numeric font-bold text-[var(--text-primary)]">
                   {formatCurrency(
                     program.totalTuition,
-                    program.currency,
+                    currency,
                     lang,
                     t.common.notSpecified
                   )}
@@ -312,18 +278,10 @@ export function ProgramDetailPage() {
                   {durationLabel || t.common.notSpecified}
                 </dd>
               </div>
-              <div className="flex items-center justify-between gap-4 py-3">
-                <dt className="text-[var(--text-muted)]">{t.programs.language}</dt>
-                <dd className="font-semibold text-[var(--text-primary)]">
-                  {studyLang || t.common.notSpecified}
-                </dd>
-              </div>
               <div className="flex items-start justify-between gap-4 py-3">
-                <dt className="text-[var(--text-muted)]">{t.programs.intakeMonths}</dt>
+                <dt className="text-[var(--text-muted)]">{t.programs.applicationWindow}</dt>
                 <dd className="text-end font-semibold text-[var(--text-primary)]">
-                  {program.intakeMonths.length
-                    ? localizeIntakeList(program.intakeMonths, lang)
-                    : t.common.notSpecified}
+                  {applicationWindow}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-4 py-3 last:pb-0">

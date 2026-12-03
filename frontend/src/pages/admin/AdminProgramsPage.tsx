@@ -8,23 +8,20 @@ import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import {
   FieldWrapper,
-  FilterChip,
   Input,
   SearchField,
   Select,
-  SwitchToggle,
   Textarea,
 } from '@/components/ui/FormControls'
 import { Modal } from '@/components/ui/Modal'
-import { EmptyState, TableSkeleton } from '@/components/ui/States'
+import { EmptyState, ErrorState, TableSkeleton } from '@/components/ui/States'
 import { Table } from '@/components/ui/Table'
-import { useCms } from '@/context/CmsContext'
 import { useLanguage } from '@/context/LanguageContext'
 import { useToast } from '@/context/ToastContext'
-import { formatCurrency, localizeIntakeMonth, slugify } from '@/lib/utils'
+import { ApiError } from '@/lib/api'
+import { formatCurrency, slugify } from '@/lib/utils'
 import { adminService } from '@/services/adminService'
 import type {
-  DegreeLevel,
   Program,
   ProgramWithUniversity,
   PublishStatus,
@@ -33,47 +30,33 @@ import type {
 
 type ProgramFormState = Omit<Program, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
 
-const INTAKE_OPTIONS = ['January', 'May', 'September']
-
 function createEmptyProgram(defaultUniversityId = ''): ProgramFormState {
   return {
     universityId: defaultUniversityId,
     slug: '',
     nameEn: '',
     nameAr: '',
-    shortDescEn: '',
-    shortDescAr: '',
     descriptionEn: '',
     descriptionAr: '',
-    degreeLevel: 'BACHELOR',
     facultyEn: '',
     facultyAr: '',
     durationYears: 4,
-    durationLabelEn: '4 Years',
-    durationLabelAr: '4 سنوات',
     annualTuition: null,
     totalTuition: null,
     currency: 'USD',
-    studyLanguageEn: 'English',
-    studyLanguageAr: 'الإنجليزية',
-    intakeMonths: ['September'],
     admissionRequirementsEn: [],
     admissionRequirementsAr: [],
-    acceptedSubjectCombinationsEn: [],
-    acceptedSubjectCombinationsAr: [],
     requiredDocumentsEn: [],
     requiredDocumentsAr: [],
     additionalInfoEn: '',
     additionalInfoAr: '',
     appOpenDate: null,
     appCloseDate: null,
-    isFeatured: false,
     status: 'DRAFT',
   }
 }
 
 export function AdminProgramsPage() {
-  const { dbRevision } = useCms()
   const { lang, pick, t } = useLanguage()
   const { notify } = useToast()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -81,7 +64,9 @@ export function AdminProgramsPage() {
   const [query, setQuery] = useState('')
   const [universityFilter, setUniversityFilter] = useState('ALL')
   const [statusFilter, setStatusFilter] = useState<PublishStatus | 'ALL'>('ALL')
+  const [reloadKey, setReloadKey] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [items, setItems] = useState<ProgramWithUniversity[]>([])
   const [universities, setUniversities] = useState<University[]>([])
 
@@ -93,16 +78,25 @@ export function AdminProgramsPage() {
   const [deleting, setDeleting] = useState(false)
 
   useEffect(() => {
-    adminService.listUniversities().then(setUniversities)
-  }, [dbRevision])
+    adminService
+      .listUniversities()
+      .then(setUniversities)
+      .catch(() => {
+        // Handled cleanly if university dropdown cannot load
+      })
+  }, [reloadKey])
 
   useEffect(() => {
     let active = true
     setLoading(true)
+    setLoadError(null)
     adminService
       .listPrograms({ q: query, universityId: universityFilter, status: statusFilter })
       .then((list) => {
         if (active) setItems(list)
+      })
+      .catch(() => {
+        if (active) setLoadError(t.programs.errorDesc)
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -110,7 +104,7 @@ export function AdminProgramsPage() {
     return () => {
       active = false
     }
-  }, [query, universityFilter, statusFilter, dbRevision])
+  }, [query, universityFilter, statusFilter, reloadKey, t.programs.errorDesc])
 
   useEffect(() => {
     if (searchParams.get('new') === '1') {
@@ -145,25 +139,29 @@ export function AdminProgramsPage() {
     setModalOpen(true)
   }
 
-  const toggleIntake = (month: string) => {
-    setForm((prev) => ({
-      ...prev,
-      intakeMonths: prev.intakeMonths.includes(month)
-        ? prev.intakeMonths.filter((m) => m !== month)
-        : [...prev.intakeMonths, month],
-    }))
-  }
-
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
     const nextErrors: Record<string, string> = {}
+    const reqEnText = form.admissionRequirementsEn.map((s) => s.trim()).filter(Boolean).join('\n')
+    const reqArText = form.admissionRequirementsAr.map((s) => s.trim()).filter(Boolean).join('\n')
+    const docsEnText = form.requiredDocumentsEn.map((s) => s.trim()).filter(Boolean).join('\n')
+    const docsArText = form.requiredDocumentsAr.map((s) => s.trim()).filter(Boolean).join('\n')
+
     if (!form.universityId) nextErrors.universityId = t.admin.common.errSelectUni
-    if (!form.nameEn.trim()) nextErrors.nameEn = t.admin.common.errTitleEn
-    if (!form.nameAr.trim()) nextErrors.nameAr = t.admin.common.errTitleAr
-    if (!form.slug.trim() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug.trim())) {
+    if (form.nameEn.trim().length < 2) nextErrors.nameEn = t.admin.common.errTitleEn
+    if (form.nameAr.trim().length < 2) nextErrors.nameAr = t.admin.common.errTitleAr
+    if (form.slug.trim().length < 2 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug.trim())) {
       nextErrors.slug = t.admin.common.errSlug
     }
-    if (!form.facultyEn.trim()) nextErrors.facultyEn = t.admin.common.errFacultyEn
+    if (form.facultyEn.trim().length < 2) nextErrors.facultyEn = t.admin.common.errFacultyEn
+    if (form.facultyAr.trim().length < 2) nextErrors.facultyAr = t.admin.common.errFacultyAr
+    if (form.descriptionEn.trim().length < 10) nextErrors.descriptionEn = t.admin.common.errOverviewEn
+    if (form.descriptionAr.trim().length < 10) nextErrors.descriptionAr = t.admin.common.errOverviewAr
+    if (reqEnText.length < 5) nextErrors.admissionRequirementsEn = t.admin.common.errReqEn
+    if (reqArText.length < 5) nextErrors.admissionRequirementsAr = t.admin.common.errReqAr
+    if (docsEnText.length < 5) nextErrors.requiredDocumentsEn = t.admin.common.errDocsEn
+    if (docsArText.length < 5) nextErrors.requiredDocumentsAr = t.admin.common.errDocsAr
+
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
       notify(t.admin.common.validationError, 'error')
@@ -175,14 +173,23 @@ export function AdminProgramsPage() {
       await adminService.saveProgram({
         ...form,
         slug: form.slug.trim().toLowerCase(),
-        facultyAr: form.facultyAr.trim() || form.facultyEn.trim(),
-        descriptionEn: form.descriptionEn.trim() || form.shortDescEn.trim(),
-        descriptionAr: form.descriptionAr.trim() || form.shortDescAr.trim(),
         additionalInfoEn: form.additionalInfoEn?.trim() || null,
         additionalInfoAr: form.additionalInfoAr?.trim() || null,
       })
       notify(form.id ? t.admin.common.savedToast : t.admin.common.createdToast, 'success')
       setModalOpen(false)
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.status === 409 || err.code === 'DUPLICATE_RECORD') {
+          setErrors((prev) => ({ ...prev, slug: t.admin.common.errDuplicateSlug }))
+          notify(t.admin.common.errDuplicateSlug, 'error')
+        } else {
+          notify(err.message || t.admin.common.errSaveFailed, 'error')
+        }
+      } else {
+        notify(t.admin.common.errSaveFailed, 'error')
+      }
     } finally {
       setSaving(false)
     }
@@ -195,6 +202,9 @@ export function AdminProgramsPage() {
       await adminService.deleteProgram(deleteTarget.id)
       notify(t.admin.common.deletedToast, 'success')
       setDeleteTarget(null)
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : t.admin.common.errDeleteFailed, 'error')
     } finally {
       setDeleting(false)
     }
@@ -242,6 +252,13 @@ export function AdminProgramsPage() {
 
       {loading ? (
         <TableSkeleton rows={5} />
+      ) : loadError ? (
+        <ErrorState
+          title={t.programs.errorTitle}
+          description={loadError}
+          retryLabel={t.common.retry}
+          onRetry={() => setReloadKey((k) => k + 1)}
+        />
       ) : items.length === 0 ? (
         <EmptyState
           title={t.programs.emptyTitle}
@@ -258,7 +275,7 @@ export function AdminProgramsPage() {
             <Table.Row>
               <Table.Head>{t.admin.common.titleCol}</Table.Head>
               <Table.Head>{t.programs.universityFilter}</Table.Head>
-              <Table.Head>{t.programs.degreeFilter}</Table.Head>
+              <Table.Head>{t.admin.programs.facultyCol}</Table.Head>
               <Table.Head>{t.programs.annualTuition}</Table.Head>
               <Table.Head>{t.admin.common.status}</Table.Head>
               <Table.Head>{t.admin.common.actions}</Table.Head>
@@ -277,10 +294,10 @@ export function AdminProgramsPage() {
                   {pick(p.university.nameEn, p.university.nameAr)}
                 </Table.Cell>
                 <Table.Cell>
-                  <Badge tone="navy">{t.programs.degrees[p.degreeLevel]}</Badge>
+                  <Badge tone="navy">{pick(p.facultyEn, p.facultyAr)}</Badge>
                 </Table.Cell>
                 <Table.Cell dir="ltr" className="font-numeric font-bold text-start">
-                  {formatCurrency(p.annualTuition, p.currency, lang, t.common.notSpecified)}
+                  {formatCurrency(p.annualTuition, p.currency ?? 'USD', lang, t.common.notSpecified)}
                 </Table.Cell>
                 <Table.Cell>
                   <PublishStatusBadge status={p.status} />
@@ -328,12 +345,11 @@ export function AdminProgramsPage() {
         }
       >
         <form id="prog-form" onSubmit={handleSave} className="space-y-6 text-start">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FieldWrapper
               label={t.admin.programs.university}
               error={errors.universityId}
               required
-              className="sm:col-span-2"
             >
               <Select
                 value={form.universityId}
@@ -348,18 +364,14 @@ export function AdminProgramsPage() {
               </Select>
             </FieldWrapper>
 
-            <FieldWrapper label={t.admin.programs.degreeLevel} required>
-              <Select
-                value={form.degreeLevel}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, degreeLevel: e.target.value as DegreeLevel }))
-                }
-              >
-                <option value="BACHELOR">{t.programs.degrees.BACHELOR}</option>
-                <option value="MASTER">{t.programs.degrees.MASTER}</option>
-                <option value="DIPLOMA">{t.programs.degrees.DIPLOMA}</option>
-                <option value="FOUNDATION">{t.programs.degrees.FOUNDATION}</option>
-              </Select>
+            <FieldWrapper label={t.admin.programs.slug} error={errors.slug} required>
+              <Input
+                dir="ltr"
+                value={form.slug}
+                hasError={Boolean(errors.slug)}
+                onChange={(e) => setForm((prev) => ({ ...prev, slug: e.target.value }))}
+                placeholder="bsc-software-engineering"
+              />
             </FieldWrapper>
           </div>
 
@@ -387,14 +399,6 @@ export function AdminProgramsPage() {
                 onChange={(e) => setForm((prev) => ({ ...prev, nameAr: e.target.value }))}
               />
             </FieldWrapper>
-            <FieldWrapper label={t.admin.programs.slug} error={errors.slug} required>
-              <Input
-                dir="ltr"
-                value={form.slug}
-                hasError={Boolean(errors.slug)}
-                onChange={(e) => setForm((prev) => ({ ...prev, slug: e.target.value }))}
-              />
-            </FieldWrapper>
             <FieldWrapper label={t.admin.programs.facultyEn} error={errors.facultyEn} required>
               <Input
                 dir="ltr"
@@ -404,51 +408,31 @@ export function AdminProgramsPage() {
                 placeholder="Information Technology"
               />
             </FieldWrapper>
-            <FieldWrapper label={t.admin.programs.facultyAr}>
+            <FieldWrapper label={t.admin.programs.facultyAr} error={errors.facultyAr} required>
               <Input
                 dir="rtl"
                 value={form.facultyAr}
+                hasError={Boolean(errors.facultyAr)}
                 onChange={(e) => setForm((prev) => ({ ...prev, facultyAr: e.target.value }))}
                 placeholder="تكنولوجيا المعلومات"
               />
             </FieldWrapper>
-            <FieldWrapper label={t.admin.programs.studyLang}>
-              <div className="grid grid-cols-2 gap-2">
-                <Input
-                  dir="ltr"
-                  value={form.studyLanguageEn}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, studyLanguageEn: e.target.value }))
-                  }
-                  placeholder="English"
-                />
-                <Input
-                  dir="rtl"
-                  value={form.studyLanguageAr}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, studyLanguageAr: e.target.value }))
-                  }
-                  placeholder="الإنجليزية"
-                />
-              </div>
-            </FieldWrapper>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <FieldWrapper label={t.admin.programs.durationYears}>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <FieldWrapper label={t.admin.programs.durationYears} required>
               <Input
                 dir="ltr"
                 type="number"
                 step="0.5"
                 min="0.5"
+                max="20"
                 value={form.durationYears}
                 onChange={(e) => {
                   const years = Number(e.target.value) || 1
                   setForm((prev) => ({
                     ...prev,
                     durationYears: years,
-                    durationLabelEn: `${years} Year${years === 1 ? '' : 's'}`,
-                    durationLabelAr: `${years} سنوات`,
                   }))
                 }}
               />
@@ -483,65 +467,47 @@ export function AdminProgramsPage() {
                 placeholder={t.common.optional}
               />
             </FieldWrapper>
-            <FieldWrapper label={t.admin.programs.currency}>
-              <Select
-                value={form.currency}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, currency: e.target.value as 'USD' | 'RWF' }))
-                }
-              >
-                <option value="USD">USD</option>
-                <option value="RWF">RWF</option>
-              </Select>
-            </FieldWrapper>
-          </div>
-
-          <div className="space-y-2">
-            <span className="text-sm font-semibold text-[var(--text-primary)]">
-              {t.admin.programs.intakeMonths}
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {INTAKE_OPTIONS.map((m) => (
-                <FilterChip
-                  key={m}
-                  label={localizeIntakeMonth(m, lang)}
-                  active={form.intakeMonths.includes(m)}
-                  onClick={() => toggleIntake(m)}
-                />
-              ))}
-            </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FieldWrapper label={t.admin.programs.shortDescEn}>
-              <Textarea
+            <FieldWrapper label={t.admin.programs.appOpenDate}>
+              <Input
                 dir="ltr"
-                rows={2}
-                value={form.shortDescEn}
-                onChange={(e) => setForm((prev) => ({ ...prev, shortDescEn: e.target.value }))}
+                type="date"
+                value={form.appOpenDate ?? ''}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, appOpenDate: e.target.value || null }))
+                }
               />
             </FieldWrapper>
-            <FieldWrapper label={t.admin.programs.shortDescAr}>
-              <Textarea
-                dir="rtl"
-                rows={2}
-                value={form.shortDescAr}
-                onChange={(e) => setForm((prev) => ({ ...prev, shortDescAr: e.target.value }))}
+            <FieldWrapper label={t.admin.programs.appCloseDate}>
+              <Input
+                dir="ltr"
+                type="date"
+                value={form.appCloseDate ?? ''}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, appCloseDate: e.target.value || null }))
+                }
               />
             </FieldWrapper>
-            <FieldWrapper label={t.admin.programs.overviewEn}>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FieldWrapper label={t.admin.programs.overviewEn} error={errors.descriptionEn} required>
               <Textarea
                 dir="ltr"
-                rows={3}
+                rows={4}
                 value={form.descriptionEn}
+                hasError={Boolean(errors.descriptionEn)}
                 onChange={(e) => setForm((prev) => ({ ...prev, descriptionEn: e.target.value }))}
               />
             </FieldWrapper>
-            <FieldWrapper label={t.admin.programs.overviewAr}>
+            <FieldWrapper label={t.admin.programs.overviewAr} error={errors.descriptionAr} required>
               <Textarea
                 dir="rtl"
-                rows={3}
+                rows={4}
                 value={form.descriptionAr}
+                hasError={Boolean(errors.descriptionAr)}
                 onChange={(e) => setForm((prev) => ({ ...prev, descriptionAr: e.target.value }))}
               />
             </FieldWrapper>
@@ -565,24 +531,6 @@ export function AdminProgramsPage() {
               }
             />
             <ListBuilderField
-              label={t.admin.programs.combEn}
-              dir="ltr"
-              items={form.acceptedSubjectCombinationsEn}
-              onChange={(next) =>
-                setForm((prev) => ({ ...prev, acceptedSubjectCombinationsEn: next }))
-              }
-              placeholder={t.admin.programs.combPlaceholder}
-            />
-            <ListBuilderField
-              label={t.admin.programs.combAr}
-              dir="rtl"
-              items={form.acceptedSubjectCombinationsAr}
-              onChange={(next) =>
-                setForm((prev) => ({ ...prev, acceptedSubjectCombinationsAr: next }))
-              }
-              placeholder={t.admin.programs.combPlaceholder}
-            />
-            <ListBuilderField
               label={t.admin.programs.docsEn}
               dir="ltr"
               items={form.requiredDocumentsEn}
@@ -596,24 +544,52 @@ export function AdminProgramsPage() {
             />
           </div>
 
+          {(errors.admissionRequirementsEn ||
+            errors.admissionRequirementsAr ||
+            errors.requiredDocumentsEn ||
+            errors.requiredDocumentsAr) ? (
+            <p className="text-xs font-medium text-[var(--status-danger-text)]">
+              {errors.admissionRequirementsEn ||
+                errors.admissionRequirementsAr ||
+                errors.requiredDocumentsEn ||
+                errors.requiredDocumentsAr}
+            </p>
+          ) : null}
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <SwitchToggle
-              label={t.admin.programs.featuredLabel}
-              checked={form.isFeatured}
-              onChange={(checked) => setForm((prev) => ({ ...prev, isFeatured: checked }))}
-            />
-            <FieldWrapper label={t.admin.common.status}>
-              <Select
-                value={form.status}
+            <FieldWrapper label={t.admin.programs.confirmationNoteEn}>
+              <Textarea
+                dir="ltr"
+                rows={2}
+                value={form.additionalInfoEn ?? ''}
                 onChange={(e) =>
-                  setForm((prev) => ({ ...prev, status: e.target.value as PublishStatus }))
+                  setForm((prev) => ({ ...prev, additionalInfoEn: e.target.value }))
                 }
-              >
-                <option value="DRAFT">{t.common.draft}</option>
-                <option value="PUBLISHED">{t.common.published}</option>
-              </Select>
+              />
+            </FieldWrapper>
+            <FieldWrapper label={t.admin.programs.confirmationNoteAr}>
+              <Textarea
+                dir="rtl"
+                rows={2}
+                value={form.additionalInfoAr ?? ''}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, additionalInfoAr: e.target.value }))
+                }
+              />
             </FieldWrapper>
           </div>
+
+          <FieldWrapper label={t.admin.common.status} className="sm:max-w-xs">
+            <Select
+              value={form.status}
+              onChange={(e) =>
+                setForm((prev) => ({ ...prev, status: e.target.value as PublishStatus }))
+              }
+            >
+              <option value="DRAFT">{t.common.draft}</option>
+              <option value="PUBLISHED">{t.common.published}</option>
+            </Select>
+          </FieldWrapper>
         </form>
       </Modal>
 

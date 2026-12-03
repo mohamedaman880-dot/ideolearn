@@ -3,7 +3,6 @@ import type {
   AuditAction,
   AuditEntityType,
   AuditLog,
-  DegreeLevel,
   Faq,
   FaqCategoryKey,
   MediaAsset,
@@ -41,10 +40,10 @@ export interface PublicUniversitiesQuery {
 export interface PublicProgramsQuery {
   q?: string
   universitySlug?: string
-  degreeLevel?: DegreeLevel
   faculty?: string
-  intake?: string
-  sort?: 'newest' | 'tuition-asc' | 'tuition-desc' | 'duration-asc' | 'name-asc'
+  city?: string
+  durationYears?: number
+  maxTuition?: number
   page?: number
   limit?: number
 }

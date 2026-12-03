@@ -1,5 +1,12 @@
+import { api, ApiError } from '@/lib/api'
 import { delayMock, getDb } from '@/services/mockDatabase'
-import { localizeCity, localizeIntakeMonth } from '@/lib/utils'
+import {
+  buildQueryString,
+  mapProgramFromApi,
+  mapUniversityFromApi,
+  type BackendProgram,
+  type BackendUniversity,
+} from '@/services/catalogMappers'
 import type {
   Article,
   Faq,
@@ -29,42 +36,13 @@ export const publicService: PublicDataGateway = {
   async listUniversities(
     query: PublicUniversitiesQuery = {}
   ): Promise<PaginatedResult<University & { programCount: number }>> {
-    await delayMock(120)
-    const db = getDb()
-    const publishedPrograms = db.programs.filter((p) => p.status === 'PUBLISHED')
-
-    let items = db.universities
-      .filter((u) => u.status === 'PUBLISHED')
-      .map((u) => ({
-        ...u,
-        programCount: publishedPrograms.filter((p) => p.universityId === u.id).length,
-      }))
-
-    if (query.city && query.city !== 'ALL') {
-      const targetCity = query.city.toLowerCase()
-      items = items.filter((u) => u.city.toLowerCase() === targetCity)
-    }
-
-    if (query.featured) {
-      items = items.filter((u) => u.isFeatured)
-    }
-
-    if (query.q?.trim()) {
-      const term = query.q.trim().toLowerCase()
-      items = items.filter(
-        (u) =>
-          u.nameEn.toLowerCase().includes(term) ||
-          u.nameAr.toLowerCase().includes(term) ||
-          u.shortDescEn.toLowerCase().includes(term) ||
-          u.shortDescAr.toLowerCase().includes(term) ||
-          u.city.toLowerCase().includes(term) ||
-          localizeCity(u.city, 'ar').includes(term) ||
-          u.facultiesEn.some((f) => f.toLowerCase().includes(term)) ||
-          u.facultiesAr.some((f) => f.toLowerCase().includes(term))
-      )
-    }
-
-    items.sort((a, b) => Number(b.isFeatured) - Number(a.isFeatured) || a.nameEn.localeCompare(b.nameEn))
+    const qs = buildQueryString({
+      q: query.q?.trim(),
+      city: query.city,
+      featured: query.featured ? 'true' : undefined,
+    })
+    const rawList = await api.get<BackendUniversity[]>(`/public/universities${qs}`)
+    const items = rawList.map(mapUniversityFromApi)
 
     const page = Math.max(1, query.page ?? 1)
     const limit = Math.max(1, query.limit ?? 6)
@@ -79,137 +57,68 @@ export const publicService: PublicDataGateway = {
   },
 
   async getUniversityBySlug(slug: string) {
-    await delayMock(120)
-    const db = getDb()
-    const university = db.universities.find((u) => u.slug === slug && u.status === 'PUBLISHED')
-    if (!university) return null
-
-    const programs = db.programs
-      .filter((p) => p.universityId === university.id && p.status === 'PUBLISHED')
-      .sort((a, b) => a.facultyEn.localeCompare(b.facultyEn) || a.nameEn.localeCompare(b.nameEn))
-
-    return { university, programs }
+    if (!slug.trim()) return null
+    try {
+      const raw = await api.get<BackendUniversity>(
+        `/public/universities/${encodeURIComponent(slug.trim())}`
+      )
+      const university = mapUniversityFromApi(raw)
+      const programs = (raw.programs ?? []).map((p) => mapProgramFromApi(p, raw))
+      return { university, programs }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        return null
+      }
+      throw err
+    }
   },
 
   async listPrograms(query: PublicProgramsQuery = {}): Promise<PaginatedResult<ProgramWithUniversity>> {
-    await delayMock(130)
-    const db = getDb()
-    const uniMap = new Map(
-      db.universities.filter((u) => u.status === 'PUBLISHED').map((u) => [u.id, u])
-    )
-
-    let items: ProgramWithUniversity[] = db.programs
-      .filter((p) => p.status === 'PUBLISHED' && uniMap.has(p.universityId))
-      .map((p) => {
-        const u = uniMap.get(p.universityId)!
-        return {
-          ...p,
-          university: {
-            id: u.id,
-            slug: u.slug,
-            nameEn: u.nameEn,
-            nameAr: u.nameAr,
-            city: u.city,
-            country: u.country,
-            logoUrl: u.logoUrl,
-            officialWebsiteUrl: u.officialWebsiteUrl,
-          },
-        }
-      })
-
-    if (query.universitySlug && query.universitySlug !== 'ALL') {
-      items = items.filter((p) => p.university.slug === query.universitySlug)
-    }
-
-    if (query.degreeLevel) {
-      items = items.filter((p) => p.degreeLevel === query.degreeLevel)
-    }
-
-    if (query.faculty && query.faculty !== 'ALL') {
-      const fac = query.faculty.toLowerCase()
-      items = items.filter(
-        (p) => p.facultyEn.toLowerCase().includes(fac) || p.facultyAr.toLowerCase().includes(fac)
-      )
-    }
-
-    if (query.intake && query.intake !== 'ALL') {
-      const intake = query.intake.toLowerCase()
-      items = items.filter((p) => p.intakeMonths.some((m) => m.toLowerCase() === intake))
-    }
-
-    if (query.q?.trim()) {
-      const term = query.q.trim().toLowerCase()
-      items = items.filter(
-        (p) =>
-          p.nameEn.toLowerCase().includes(term) ||
-          p.nameAr.toLowerCase().includes(term) ||
-          p.shortDescEn.toLowerCase().includes(term) ||
-          p.shortDescAr.toLowerCase().includes(term) ||
-          p.facultyEn.toLowerCase().includes(term) ||
-          p.facultyAr.toLowerCase().includes(term) ||
-          p.university.nameEn.toLowerCase().includes(term) ||
-          p.university.nameAr.toLowerCase().includes(term) ||
-          p.university.city.toLowerCase().includes(term) ||
-          localizeCity(p.university.city, 'ar').includes(term) ||
-          p.intakeMonths.some((m) => localizeIntakeMonth(m, 'ar').includes(term))
-      )
-    }
-
-    const sortMode = query.sort ?? 'newest'
-    items.sort((a, b) => {
-      if (sortMode === 'tuition-asc') {
-        const ta = a.annualTuition ?? Number.MAX_SAFE_INTEGER
-        const tb = b.annualTuition ?? Number.MAX_SAFE_INTEGER
-        return ta - tb
-      }
-      if (sortMode === 'tuition-desc') {
-        const ta = a.annualTuition ?? -1
-        const tb = b.annualTuition ?? -1
-        return tb - ta
-      }
-      if (sortMode === 'duration-asc') {
-        return a.durationYears - b.durationYears
-      }
-      if (sortMode === 'name-asc') {
-        return a.nameEn.localeCompare(b.nameEn)
-      }
-      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+    const page = Math.max(1, query.page ?? 1)
+    const limit = Math.min(50, Math.max(1, query.limit ?? 12))
+    const qs = buildQueryString({
+      q: query.q?.trim(),
+      universitySlug: query.universitySlug,
+      faculty: query.faculty,
+      city: query.city,
+      durationYears: query.durationYears,
+      maxTuition: query.maxTuition,
+      page,
+      limit,
     })
 
-    const page = Math.max(1, query.page ?? 1)
-    const limit = Math.max(1, query.limit ?? 6)
-    const total = items.length
-    const totalPages = Math.max(1, Math.ceil(total / limit))
-    const start = (page - 1) * limit
+    const res = await api.request<BackendProgram[]>(`/public/programs${qs}`)
+    const items = res.data.map((p) => mapProgramFromApi(p))
+    const meta = res.meta ?? {
+      page,
+      limit,
+      total: items.length,
+      totalPages: Math.max(1, Math.ceil(items.length / limit)),
+    }
 
     return {
-      items: items.slice(start, start + limit),
-      meta: { page, limit, total, totalPages },
+      items,
+      meta: {
+        page: meta.page,
+        limit: meta.limit,
+        total: meta.total,
+        totalPages: Math.max(1, meta.totalPages),
+      },
     }
   },
 
   async getProgramBySlug(slug: string): Promise<ProgramWithUniversity | null> {
-    await delayMock(120)
-    const db = getDb()
-    const program = db.programs.find((p) => p.slug === slug && p.status === 'PUBLISHED')
-    if (!program) return null
-    const university = db.universities.find(
-      (u) => u.id === program.universityId && u.status === 'PUBLISHED'
-    )
-    if (!university) return null
-
-    return {
-      ...program,
-      university: {
-        id: university.id,
-        slug: university.slug,
-        nameEn: university.nameEn,
-        nameAr: university.nameAr,
-        city: university.city,
-        country: university.country,
-        logoUrl: university.logoUrl,
-        officialWebsiteUrl: university.officialWebsiteUrl,
-      },
+    if (!slug.trim()) return null
+    try {
+      const raw = await api.get<BackendProgram>(
+        `/public/programs/${encodeURIComponent(slug.trim())}`
+      )
+      return mapProgramFromApi(raw)
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        return null
+      }
+      throw err
     }
   },
 

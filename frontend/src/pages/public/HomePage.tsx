@@ -55,7 +55,7 @@ export function HomePage() {
     setLoading(true)
     Promise.all([
       publicService.listUniversities({ featured: true, limit: 4 }),
-      publicService.listPrograms({ limit: 4, sort: 'newest' }),
+      publicService.listPrograms({ limit: 4 }),
       publicService.listServices(),
       publicService.listArticles({ limit: 3 }),
       publicService.listFaqs(),
@@ -247,16 +247,16 @@ export function HomePage() {
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Link
-                      to="/programs?degree=BACHELOR"
+                      to="/programs?faculty=Information+Technology"
                       className="rounded-md border border-[var(--border-default)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-semibold hover:border-[var(--brand-navy)] dark:hover:border-[var(--brand-gold)]"
                     >
-                      {t.programs.degrees.BACHELOR}
+                      {t.fields.it.title}
                     </Link>
                     <Link
-                      to="/programs?degree=MASTER"
+                      to="/programs?faculty=Business+%26+Economics"
                       className="rounded-md border border-[var(--border-default)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-semibold hover:border-[var(--brand-navy)] dark:hover:border-[var(--brand-gold)]"
                     >
-                      {t.programs.degrees.MASTER}
+                      {t.fields.business.title}
                     </Link>
                     <Link
                       to="/universities?city=Kigali"

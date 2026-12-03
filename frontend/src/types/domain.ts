@@ -55,33 +55,33 @@ export interface Program {
   slug: string
   nameEn: string
   nameAr: string
-  shortDescEn: string
-  shortDescAr: string
+  shortDescEn?: string
+  shortDescAr?: string
   descriptionEn: string
   descriptionAr: string
-  degreeLevel: DegreeLevel
+  degreeLevel?: DegreeLevel
   facultyEn: string
   facultyAr: string
   durationYears: number
-  durationLabelEn: string
-  durationLabelAr: string
+  durationLabelEn?: string
+  durationLabelAr?: string
   annualTuition: number | null
   totalTuition: number | null
-  currency: 'USD' | 'RWF'
-  studyLanguageEn: string
-  studyLanguageAr: string
-  intakeMonths: string[]
+  currency?: 'USD' | 'RWF'
+  studyLanguageEn?: string
+  studyLanguageAr?: string
+  intakeMonths?: string[]
   admissionRequirementsEn: string[]
   admissionRequirementsAr: string[]
-  acceptedSubjectCombinationsEn: string[]
-  acceptedSubjectCombinationsAr: string[]
+  acceptedSubjectCombinationsEn?: string[]
+  acceptedSubjectCombinationsAr?: string[]
   requiredDocumentsEn: string[]
   requiredDocumentsAr: string[]
   additionalInfoEn: string | null
   additionalInfoAr: string | null
   appOpenDate: string | null
   appCloseDate: string | null
-  isFeatured: boolean
+  isFeatured?: boolean
   status: PublishStatus
   createdAt: string
   updatedAt: string
@@ -233,10 +233,10 @@ export interface AuditLog {
   createdAt: string
 }
 
-export interface AdminSession {
+export interface AdminUser {
+  id: string
   email: string
-  displayName: string
-  loggedInAt: string
+  createdAt?: string
 }
 
 export type Language = 'en' | 'ar'

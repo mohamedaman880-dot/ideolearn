@@ -9,6 +9,7 @@ import {
   Image as ImageIcon,
   Layers,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Menu,
   Moon,
@@ -26,25 +27,52 @@ import { BrandLogo } from '@/components/ui/BrandLogo'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
 import { Button } from '@/components/ui/Button'
 import { PageTransition } from '@/components/ui/PageTransition'
-import { useCms } from '@/context/CmsContext'
+import { useAuth } from '@/context/AuthContext'
 import { useLanguage } from '@/context/LanguageContext'
 import { useTheme } from '@/context/ThemeContext'
 import { cn } from '@/lib/utils'
 
 export function AdminLayout() {
-  const { adminSession, logoutAdmin } = useCms()
+  const { admin, isAuthenticated, isLoading, logout, refreshSession } = useAuth()
   const { lang, toggleLang, t } = useLanguage()
   const { theme, toggleTheme } = useTheme()
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
+  const [loggingOut, setLoggingOut] = useState(false)
 
   useEffect(() => {
     setMobileDrawerOpen(false)
   }, [location.pathname])
 
-  if (!adminSession) {
+  useEffect(() => {
+    if (!isLoading && isAuthenticated) {
+      void refreshSession({ silent: true })
+    }
+  }, [isLoading, isAuthenticated, location.pathname, refreshSession])
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[var(--bg-canvas)] px-4 text-center">
+        <Loader2 className="h-7 w-7 animate-spin text-[var(--brand-navy)] dark:text-[var(--brand-gold)]" aria-hidden="true" />
+        <p className="text-sm font-medium text-[var(--text-secondary)]">
+          {t.admin.login.verifyingSession}
+        </p>
+      </div>
+    )
+  }
+
+  if (!admin) {
     return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />
+  }
+
+  const handleLogout = async () => {
+    setLoggingOut(true)
+    try {
+      await logout()
+    } finally {
+      setLoggingOut(false)
+    }
   }
 
   const navLinks = [
@@ -114,7 +142,7 @@ export function AdminLayout() {
       {!isCollapsed ? (
         <div className="border-t border-white/10 p-4 text-start">
           <p className="text-xs font-semibold text-[#FFC301]">{t.admin.brandSubtitle}</p>
-          <p className="mt-1 truncate text-xs text-[#C4C0DF]">{adminSession.email}</p>
+          <p className="mt-1 truncate text-xs text-[#C4C0DF]">{admin.email}</p>
         </div>
       ) : null}
     </div>
@@ -181,7 +209,10 @@ export function AdminLayout() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="hidden items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs sm:inline-flex">
+            <div
+              title={admin.email}
+              className="hidden items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-1.5 text-xs sm:inline-flex"
+            >
               <UserCheck className="h-3.5 w-3.5 text-[var(--brand-navy)] dark:text-[var(--brand-gold)]" aria-hidden="true" />
               <span className="font-semibold text-[var(--text-primary)]">{t.admin.topbar.adminRole}</span>
             </div>
@@ -217,7 +248,13 @@ export function AdminLayout() {
               <span className="hidden sm:inline">{t.admin.topbar.viewLiveSite}</span>
             </Link>
 
-            <Button variant="outline" size="sm" onClick={logoutAdmin} className="h-9 px-3 text-xs">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleLogout}
+              isLoading={loggingOut}
+              className="h-9 px-3 text-xs"
+            >
               <LogOut className="rtl-flip h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">{t.admin.topbar.logout}</span>
             </Button>
