@@ -5,8 +5,18 @@ import {
   mapUniversityFromApi,
   toProgramApiPayload,
   toUniversityApiPayload,
+  mapServiceFromApi,
+  mapArticleFromApi,
+  mapFaqFromApi,
+  toServiceApiPayload,
+  toArticleApiPayload,
+  toFaqApiPayload,
   type BackendProgram,
   type BackendUniversity,
+  type BackendService,
+  type BackendArticle,
+  type BackendFaq,
+
 } from '@/services/catalogMappers'
 import { appendAuditLog, delayMock, getDb, persistDb } from '@/services/mockDatabase'
 import type {
@@ -29,6 +39,7 @@ import type {
   DashboardSummary,
   PaginatedResult,
 } from '@/types/services'
+
 
 function makeId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
@@ -107,186 +118,65 @@ export const adminService: AdminDataGateway = {
   },
 
   async listServices(): Promise<Service[]> {
-    await delayMock(90)
-    return [...getDb().services].sort((a, b) => a.displayOrder - b.displayOrder)
+    const rawList = await api.get<BackendService[]>(`/admin/services`)
+    return rawList.map(mapServiceFromApi)
   },
 
   async saveService(input): Promise<Service> {
-    await delayMock(140)
-    const db = getDb()
-    const now = new Date().toISOString()
-
-    if (input.id) {
-      const existing = db.services.find((s) => s.id === input.id)
-      if (!existing) throw new Error('Service record not found')
-      const updated: Service = { ...existing, ...input, id: existing.id, updatedAt: now }
-      persistDb({
-        ...db,
-        services: db.services.map((s) => (s.id === existing.id ? updated : s)),
-      })
-      appendAuditLog('UPDATE', 'service', updated.id, {
-        titleEn: updated.titleEn,
-        status: updated.status,
-      })
-      return updated
-    }
-
-    const created: Service = {
-      ...input,
-      id: makeId('srv'),
-      createdAt: now,
-      updatedAt: now,
-    }
-    persistDb({
-      ...db,
-      services: [...db.services, created],
-    })
-    appendAuditLog('CREATE', 'service', created.id, {
-      titleEn: created.titleEn,
-      status: created.status,
-    })
-    return created
+    const payload = toServiceApiPayload(input)
+    const raw = input.id
+      ? await api.patch<BackendService>(`/admin/services/${encodeURIComponent(input.id)}`, payload)
+      : await api.post<BackendService>('/admin/services', payload)
+    return mapServiceFromApi(raw)
   },
 
   async deleteService(id: string): Promise<void> {
-    await delayMock(110)
-    const db = getDb()
-    const target = db.services.find((s) => s.id === id)
-    if (!target) return
-    persistDb({
-      ...db,
-      services: db.services.filter((s) => s.id !== id),
-    })
-    appendAuditLog('DELETE', 'service', id, { titleEn: target.titleEn })
+    await api.delete(`/admin/services/${encodeURIComponent(id)}`)
   },
 
   async listArticles(query: AdminListQuery = {}): Promise<Article[]> {
-    await delayMock(90)
-    let items = [...getDb().articles]
-    if (query.status && query.status !== 'ALL') {
-      items = items.filter((a) => a.status === query.status)
-    }
-    if (query.q?.trim()) {
-      const term = query.q.trim().toLowerCase()
-      items = items.filter(
-        (a) =>
-          a.titleEn.toLowerCase().includes(term) ||
-          a.titleAr.toLowerCase().includes(term) ||
-          a.slug.toLowerCase().includes(term)
-      )
-    }
-    return items.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+    const qs = buildQueryString({
+      q: query.q?.trim(),
+      status: query.status,
+      page: 1,
+      limit: 100,
+    })
+    const rawList = await api.get<BackendArticle[]>(`/admin/articles${qs}`)
+    return rawList.map(mapArticleFromApi)
   },
 
   async saveArticle(input): Promise<Article> {
-    await delayMock(150)
-    const db = getDb()
-    const now = new Date().toISOString()
+    const payload = toArticleApiPayload(input)
 
-    if (input.id) {
-      const existing = db.articles.find((a) => a.id === input.id)
-      if (!existing) throw new Error('Article not found')
-      const updated: Article = {
-        ...existing,
-        ...input,
-        id: existing.id,
-        publishedAt:
-          input.status === 'PUBLISHED' ? existing.publishedAt ?? now : input.publishedAt ?? null,
-        updatedAt: now,
-      }
-      persistDb({
-        ...db,
-        articles: db.articles.map((a) => (a.id === existing.id ? updated : a)),
-      })
-      appendAuditLog('UPDATE', 'article', updated.id, {
-        slug: updated.slug,
-        status: updated.status,
-      })
-      return updated
-    }
+    const raw = input.id
+      ? await api.patch<BackendArticle>(
+          `/admin/articles/${encodeURIComponent(input.id)}`,
+          payload
+        )
+      : await api.post<BackendArticle>('/admin/articles', payload)
 
-    const created: Article = {
-      ...input,
-      id: makeId('art'),
-      publishedAt: input.status === 'PUBLISHED' ? input.publishedAt ?? now : null,
-      createdAt: now,
-      updatedAt: now,
-    }
-    persistDb({
-      ...db,
-      articles: [created, ...db.articles],
-    })
-    appendAuditLog('CREATE', 'article', created.id, {
-      slug: created.slug,
-      status: created.status,
-    })
-    return created
+    return mapArticleFromApi(raw)
   },
 
   async deleteArticle(id: string): Promise<void> {
-    await delayMock(110)
-    const db = getDb()
-    const target = db.articles.find((a) => a.id === id)
-    if (!target) return
-    persistDb({
-      ...db,
-      articles: db.articles.filter((a) => a.id !== id),
-    })
-    appendAuditLog('DELETE', 'article', id, { slug: target.slug, titleEn: target.titleEn })
+    await api.delete(`/admin/articles/${encodeURIComponent(id)}`)
   },
 
   async listFaqs(): Promise<Faq[]> {
-    await delayMock(90)
-    return [...getDb().faqs].sort((a, b) => a.displayOrder - b.displayOrder)
+    const rawList = await api.get<BackendFaq[]>(`/admin/faqs`)
+    return rawList.map(mapFaqFromApi)
   },
 
   async saveFaq(input): Promise<Faq> {
-    await delayMock(130)
-    const db = getDb()
-    const now = new Date().toISOString()
-
-    if (input.id) {
-      const existing = db.faqs.find((f) => f.id === input.id)
-      if (!existing) throw new Error('FAQ not found')
-      const updated: Faq = { ...existing, ...input, id: existing.id, updatedAt: now }
-      persistDb({
-        ...db,
-        faqs: db.faqs.map((f) => (f.id === existing.id ? updated : f)),
-      })
-      appendAuditLog('UPDATE', 'faq', updated.id, {
-        categoryKey: updated.categoryKey,
-        status: updated.status,
-      })
-      return updated
-    }
-
-    const created: Faq = {
-      ...input,
-      id: makeId('faq'),
-      createdAt: now,
-      updatedAt: now,
-    }
-    persistDb({
-      ...db,
-      faqs: [...db.faqs, created],
-    })
-    appendAuditLog('CREATE', 'faq', created.id, {
-      categoryKey: created.categoryKey,
-      status: created.status,
-    })
-    return created
+    const payload = toFaqApiPayload(input)
+    const raw = input.id
+      ? await api.patch<BackendFaq>(`/admin/faqs/${encodeURIComponent(input.id)}`, payload)
+      : await api.post<BackendFaq>('/admin/faqs', payload)
+    return mapFaqFromApi(raw)
   },
 
   async deleteFaq(id: string): Promise<void> {
-    await delayMock(110)
-    const db = getDb()
-    const target = db.faqs.find((f) => f.id === id)
-    if (!target) return
-    persistDb({
-      ...db,
-      faqs: db.faqs.filter((f) => f.id !== id),
-    })
-    appendAuditLog('DELETE', 'faq', id, { questionEn: target.questionEn })
+    await api.delete(`/admin/faqs/${encodeURIComponent(id)}`)
   },
 
   async listMedia(): Promise<MediaAsset[]> {

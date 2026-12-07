@@ -96,15 +96,15 @@ export interface ProgramWithUniversity extends Program {
 
 export interface Service {
   id: string
-  slug: string
+  slug?: string
   titleEn: string
   titleAr: string
-  shortDescEn: string
-  shortDescAr: string
+  shortDescEn?: string
+  shortDescAr?: string
   descriptionEn: string
   descriptionAr: string
-  featuresEn: string[]
-  featuresAr: string[]
+  featuresEn?: string[]
+  featuresAr?: string[]
   imageUrl: string | null
   whatsappMessageEn: string
   whatsappMessageAr: string

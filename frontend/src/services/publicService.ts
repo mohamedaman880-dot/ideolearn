@@ -1,19 +1,25 @@
 import { api, ApiError } from '@/lib/api'
-import { delayMock, getDb } from '@/services/mockDatabase'
+import { getDb } from '@/services/mockDatabase'
 import {
   buildQueryString,
+  mapArticleFromApi,
+  mapFaqFromApi,
   mapProgramFromApi,
+  mapServiceFromApi,
   mapUniversityFromApi,
+  type BackendArticle,
+  type BackendFaq,
   type BackendProgram,
+  type BackendService,
   type BackendUniversity,
 } from '@/services/catalogMappers'
 import type {
   Article,
   Faq,
+  FaqCategoryKey,
   PageSection,
   ProgramWithUniversity,
   PublicService,
-  Service,
   SiteSettings,
   University,
 } from '@/types/domain'
@@ -26,10 +32,11 @@ import type {
   PublicUniversitiesQuery,
 } from '@/types/services'
 
-function stripInternalServiceFields(service: Service): PublicService {
-  const { internalFeeNote: _ignored, ...publicCopy } = service
-  void _ignored
-  return publicCopy
+const FAQ_CATEGORY_TO_EN: Record<FaqCategoryKey, string> = {
+  admissions: 'Admissions',
+  visas: 'Visas & Student Pass',
+  tuition: 'Tuition & Living',
+  universities: 'Universities & Programs',
 }
 
 export const publicService: PublicDataGateway = {
@@ -123,80 +130,70 @@ export const publicService: PublicDataGateway = {
   },
 
   async listServices(): Promise<PublicService[]> {
-    await delayMock(100)
-    const db = getDb()
-    return db.services
-      .filter((s) => s.status === 'PUBLISHED')
-      .sort((a, b) => a.displayOrder - b.displayOrder)
-      .map(stripInternalServiceFields)
+  const rawList = await api.get<BackendService[]>('/public/services')
+  return rawList.map(mapServiceFromApi)
   },
 
   async listArticles(query: PublicArticlesQuery = {}): Promise<PaginatedResult<Article>> {
-    await delayMock(110)
-    const db = getDb()
-    let items = db.articles.filter((a) => a.status === 'PUBLISHED')
+  const page = Math.max(1, query.page ?? 1)
+  const limit = Math.min(50, Math.max(1, query.limit ?? 6))
+  const qs = buildQueryString({
+    q: query.q?.trim(),
+    category: query.category,
+    page,
+    limit,
+  })
 
-    if (query.category && query.category !== 'ALL') {
-      const cat = query.category.toLowerCase()
-      items = items.filter(
-        (a) => a.categoryEn.toLowerCase() === cat || a.categoryAr.toLowerCase() === cat
-      )
-    }
+  const res = await api.request<BackendArticle[]>(`/public/articles${qs}`)
+  const items = res.data.map(mapArticleFromApi)
+  const meta = res.meta ?? {
+    page,
+    limit,
+    total: items.length,
+    totalPages: Math.max(1, Math.ceil(items.length / limit)),
+  }
 
-    if (query.q?.trim()) {
-      const term = query.q.trim().toLowerCase()
-      items = items.filter(
-        (a) =>
-          a.titleEn.toLowerCase().includes(term) ||
-          a.titleAr.toLowerCase().includes(term) ||
-          a.excerptEn.toLowerCase().includes(term) ||
-          a.excerptAr.toLowerCase().includes(term)
-      )
-    }
-
-    items.sort(
-      (a, b) =>
-        new Date(b.publishedAt ?? b.createdAt).getTime() -
-        new Date(a.publishedAt ?? a.createdAt).getTime()
-    )
-
-    const page = Math.max(1, query.page ?? 1)
-    const limit = Math.max(1, query.limit ?? 6)
-    const total = items.length
-    const totalPages = Math.max(1, Math.ceil(total / limit))
-    const start = (page - 1) * limit
-
-    return {
-      items: items.slice(start, start + limit),
-      meta: { page, limit, total, totalPages },
-    }
+  return {
+    items,
+    meta: {
+      page: meta.page,
+      limit: meta.limit,
+      total: meta.total,
+      totalPages: Math.max(1, meta.totalPages),
+    },
+  }
   },
 
   async getArticleBySlug(slug: string) {
-    await delayMock(110)
-    const db = getDb()
-    const published = db.articles.filter((a) => a.status === 'PUBLISHED')
-    const article = published.find((a) => a.slug === slug)
-    if (!article) return null
-    const related = published
-      .filter((a) => a.id !== article.id)
-      .sort((a, b) => {
-        const sameCatA = a.categoryEn === article.categoryEn ? 1 : 0
-        const sameCatB = b.categoryEn === article.categoryEn ? 1 : 0
-        return sameCatB - sameCatA
-      })
-      .slice(0, 3)
+  if (!slug.trim()) return null
+  try {
+    const raw = await api.get<BackendArticle>(
+      `/public/articles/${encodeURIComponent(slug.trim())}`
+    )
+    const article = mapArticleFromApi(raw)
+    const relatedRes = await publicService.listArticles({
+      category: article.categoryEn,
+      limit: 4,
+    })
+    const related = relatedRes.items.filter((a) => a.id !== article.id).slice(0, 3)
     return { article, related }
-  },
-
-  async listFaqs(query: PublicFaqsQuery = {}): Promise<Faq[]> {
-    await delayMock(90)
-    const db = getDb()
-    let items = db.faqs.filter((f) => f.status === 'PUBLISHED')
-
-    if (query.category && query.category !== 'all') {
-      items = items.filter((f) => f.categoryKey === query.category)
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null
     }
+    throw err
+  }
+  },
+  
+  async listFaqs(query: PublicFaqsQuery = {}): Promise<Faq[]> {
+    const category =
+      query.category && query.category !== 'all'
+        ? FAQ_CATEGORY_TO_EN[query.category]
+        : undefined
+    const qs = buildQueryString({ category })
+
+    const rawList = await api.get<BackendFaq[]>(`/public/faqs${qs}`)
+    let items = rawList.map(mapFaqFromApi)
 
     if (query.q?.trim()) {
       const term = query.q.trim().toLowerCase()
@@ -209,7 +206,7 @@ export const publicService: PublicDataGateway = {
       )
     }
 
-    return items.sort((a, b) => a.displayOrder - b.displayOrder)
+    return items
   },
 
   async listPageSections(): Promise<PageSection[]> {
@@ -223,3 +220,4 @@ export const publicService: PublicDataGateway = {
     return getDb().siteSettings
   },
 }
+

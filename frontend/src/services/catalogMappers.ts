@@ -1,10 +1,59 @@
+import type { ApiError } from '@/lib/api'
 import type {
+  Article,
+  Faq,
+  FaqCategoryKey,
   Program,
   ProgramWithUniversity,
   PublishStatus,
   ReferenceLink,
+  Service,
   University,
 } from '@/types/domain'
+
+export function isValidBackendUrl(value: string): boolean {
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.length > 500) return false
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+interface ZodIssueLike {
+  path?: Array<string | number>
+  message?: string
+}
+
+export function extractValidationFeedback(err: ApiError): {
+  fieldErrors: Record<string, string>
+  summary: string
+} {
+  const fieldErrors: Record<string, string> = {}
+  const messages: string[] = []
+
+  if (Array.isArray(err.details)) {
+    for (const rawIssue of err.details) {
+      if (!rawIssue || typeof rawIssue !== 'object') continue
+      const issue = rawIssue as ZodIssueLike
+      const fieldKey = Array.isArray(issue.path) && issue.path.length > 0 ? String(issue.path[0]) : ''
+      const msg = typeof issue.message === 'string' ? issue.message : ''
+      if (fieldKey && msg && !fieldErrors[fieldKey]) {
+        fieldErrors[fieldKey] = msg
+      }
+      if (msg) {
+        messages.push(fieldKey ? `${fieldKey}: ${msg}` : msg)
+      }
+    }
+  }
+
+  return {
+    fieldErrors,
+    summary: messages.length > 0 ? messages[0] : err.message,
+  }
+}
 
 export interface BackendReferenceLink {
   labelEn: string
@@ -78,6 +127,58 @@ export interface BackendProgram {
   createdAt?: string
   updatedAt?: string
   university?: BackendProgramUniversity
+}
+
+export interface BackendService {
+  id: string
+  titleEn: string
+  titleAr: string
+  descriptionEn: string
+  descriptionAr: string
+  imageUrl?: string | null
+  whatsappMessageEn: string
+  whatsappMessageAr: string
+  displayOrder: number
+  isFeatured: boolean
+  status?: PublishStatus
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface BackendFaq {
+  id: string
+  questionEn: string
+  questionAr: string
+  answerEn: string
+  answerAr: string
+  categoryEn?: string | null
+  categoryAr?: string | null
+  displayOrder: number
+  status?: PublishStatus
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface BackendArticle {
+  id: string
+  slug: string
+  titleEn: string
+  titleAr: string
+  excerptEn: string
+  excerptAr: string
+  contentEn?: string
+  contentAr?: string
+  categoryEn: string
+  categoryAr: string
+  coverImageUrl?: string | null
+  seoTitleEn?: string | null
+  seoTitleAr?: string | null
+  seoDescriptionEn?: string | null
+  seoDescriptionAr?: string | null
+  status?: PublishStatus
+  publishedAt?: string | null
+  createdAt?: string
+  updatedAt?: string
 }
 
 function toOptionalNumber(value: number | string | null | undefined): number | null {
@@ -284,3 +385,120 @@ export function toProgramApiPayload(
     status: input.status,
   }
 }
+
+
+function resolveFaqCategoryKey(categoryEn: string | null | undefined): FaqCategoryKey {
+  const normalized = (categoryEn ?? '').trim().toLowerCase()
+  if (normalized.includes('visa')) return 'visas'
+  if (normalized.includes('tuition') || normalized.includes('living')) return 'tuition'
+  if (normalized.includes('universit') || normalized.includes('program')) return 'universities'
+  return 'admissions'
+}
+
+export function mapServiceFromApi(raw: BackendService): Service {
+  return {
+    id: raw.id,
+    titleEn: raw.titleEn,
+    titleAr: raw.titleAr,
+    descriptionEn: raw.descriptionEn,
+    descriptionAr: raw.descriptionAr,
+    imageUrl: raw.imageUrl ?? null,
+    whatsappMessageEn: raw.whatsappMessageEn,
+    whatsappMessageAr: raw.whatsappMessageAr,
+    displayOrder: raw.displayOrder ?? 0,
+    isFeatured: Boolean(raw.isFeatured),
+    status: raw.status ?? 'PUBLISHED',
+    createdAt: raw.createdAt ?? '',
+    updatedAt: raw.updatedAt ?? '',
+  }
+}
+
+export function toServiceApiPayload(
+  input: Omit<Service, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+) {
+  return {
+    titleEn: input.titleEn.trim(),
+    titleAr: input.titleAr.trim(),
+    descriptionEn: input.descriptionEn.trim(),
+    descriptionAr: input.descriptionAr.trim(),
+    imageUrl: input.imageUrl?.trim() || null,
+    whatsappMessageEn: input.whatsappMessageEn.trim(),
+    whatsappMessageAr: input.whatsappMessageAr.trim(),
+    displayOrder: Number(input.displayOrder) || 0,
+    isFeatured: Boolean(input.isFeatured),
+    status: input.status,
+  }
+}
+
+export function mapFaqFromApi(raw: BackendFaq): Faq {
+  const categoryKey = resolveFaqCategoryKey(raw.categoryEn)
+  return {
+    id: raw.id,
+    questionEn: raw.questionEn,
+    questionAr: raw.questionAr,
+    answerEn: raw.answerEn,
+    answerAr: raw.answerAr,
+    categoryKey,
+    categoryEn: raw.categoryEn ?? 'Admissions',
+    categoryAr: raw.categoryAr ?? 'القبول والتسجيل',
+    displayOrder: raw.displayOrder ?? 0,
+    status: raw.status ?? 'PUBLISHED',
+    createdAt: raw.createdAt ?? '',
+    updatedAt: raw.updatedAt ?? '',
+  }
+}
+
+export function toFaqApiPayload(
+  input: Omit<Faq, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+) {
+  return {
+    questionEn: input.questionEn.trim(),
+    questionAr: input.questionAr.trim(),
+    answerEn: input.answerEn.trim(),
+    answerAr: input.answerAr.trim(),
+    categoryEn: input.categoryEn?.trim() || null,
+    categoryAr: input.categoryAr?.trim() || null,
+    displayOrder: Number(input.displayOrder) || 0,
+    status: input.status,
+  }
+}
+
+export function mapArticleFromApi(raw: BackendArticle): Article {
+  return {
+    id: raw.id,
+    slug: raw.slug,
+    titleEn: raw.titleEn,
+    titleAr: raw.titleAr,
+    excerptEn: raw.excerptEn,
+    excerptAr: raw.excerptAr,
+    contentEn: raw.contentEn ?? '',
+    contentAr: raw.contentAr ?? '',
+    categoryEn: raw.categoryEn,
+    categoryAr: raw.categoryAr,
+    coverImageUrl: raw.coverImageUrl ?? null,
+    status: raw.status ?? 'PUBLISHED',
+    publishedAt: raw.publishedAt ?? null,
+    createdAt: raw.createdAt ?? '',
+    updatedAt: raw.updatedAt ?? '',
+  }
+}
+
+export function toArticleApiPayload(
+  input: Omit<Article, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+) {
+  return {
+    slug: input.slug.trim().toLowerCase(),
+    titleEn: input.titleEn.trim(),
+    titleAr: input.titleAr.trim(),
+    excerptEn: input.excerptEn.trim(),
+    excerptAr: input.excerptAr.trim(),
+    contentEn: input.contentEn.trim(),
+    contentAr: input.contentAr.trim(),
+    categoryEn: input.categoryEn.trim(),
+    categoryAr: input.categoryAr.trim(),
+    coverImageUrl: input.coverImageUrl?.trim() || null,
+    status: input.status,
+    ...(input.publishedAt ? { publishedAt: input.publishedAt } : {}),
+  }
+}
+
