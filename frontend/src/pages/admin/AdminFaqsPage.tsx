@@ -6,12 +6,13 @@ import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { FieldWrapper, Input, Select, Textarea } from '@/components/ui/FormControls'
 import { Modal } from '@/components/ui/Modal'
-import { EmptyState, TableSkeleton } from '@/components/ui/States'
+import { EmptyState, ErrorState, TableSkeleton } from '@/components/ui/States'
 import { Table } from '@/components/ui/Table'
-import { useCms } from '@/context/CmsContext'
 import { useLanguage } from '@/context/LanguageContext'
 import { useToast } from '@/context/ToastContext'
+import { ApiError } from '@/lib/api'
 import { adminService } from '@/services/adminService'
+import { extractValidationFeedback } from '@/services/catalogMappers'
 import type { Faq, FaqCategoryKey, PublishStatus } from '@/types/domain'
 
 const CATEGORY_OPTIONS: Array<{ key: FaqCategoryKey; en: string; ar: string }> = [
@@ -38,11 +39,12 @@ function createEmptyFaq(nextOrder = 1): FaqFormState {
 }
 
 export function AdminFaqsPage() {
-  const { dbRevision } = useCms()
   const { lang, pick, t } = useLanguage()
   const { notify } = useToast()
 
+  const [reloadKey, setReloadKey] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [faqs, setFaqs] = useState<Faq[]>([])
   const [modalOpen, setModalOpen] = useState(false)
   const [form, setForm] = useState<FaqFormState>(() => createEmptyFaq(1))
@@ -54,10 +56,14 @@ export function AdminFaqsPage() {
   useEffect(() => {
     let active = true
     setLoading(true)
+    setLoadError(null)
     adminService
       .listFaqs()
       .then((list) => {
         if (active) setFaqs(list)
+      })
+      .catch((err) => {
+        if (active) setLoadError(err instanceof Error ? err.message : t.admin.common.errSaveFailed)
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -65,7 +71,7 @@ export function AdminFaqsPage() {
     return () => {
       active = false
     }
-  }, [dbRevision])
+  }, [reloadKey, t.admin.common.errSaveFailed])
 
   const openCreate = () => {
     setForm(createEmptyFaq(faqs.length + 1))
@@ -82,10 +88,10 @@ export function AdminFaqsPage() {
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
     const nextErrors: Record<string, string> = {}
-    if (!form.questionEn.trim()) nextErrors.questionEn = t.admin.common.errQuestionEn
-    if (!form.questionAr.trim()) nextErrors.questionAr = t.admin.common.errQuestionAr
-    if (!form.answerEn.trim()) nextErrors.answerEn = t.admin.common.errAnswerEn
-    if (!form.answerAr.trim()) nextErrors.answerAr = t.admin.common.errAnswerAr
+    if (form.questionEn.trim().length < 5) nextErrors.questionEn = t.admin.common.errQuestionEn
+    if (form.questionAr.trim().length < 5) nextErrors.questionAr = t.admin.common.errQuestionAr
+    if (form.answerEn.trim().length < 5) nextErrors.answerEn = t.admin.common.errAnswerEn
+    if (form.answerAr.trim().length < 5) nextErrors.answerAr = t.admin.common.errAnswerAr
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
       notify(t.admin.common.validationError, 'error')
@@ -97,6 +103,17 @@ export function AdminFaqsPage() {
       await adminService.saveFaq(form)
       notify(form.id ? t.admin.common.savedToast : t.admin.common.createdToast, 'success')
       setModalOpen(false)
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const { fieldErrors, summary } = extractValidationFeedback(err)
+        if (Object.keys(fieldErrors).length > 0) {
+          setErrors((prev) => ({ ...prev, ...fieldErrors }))
+        }
+        notify(summary || t.admin.common.errSaveFailed, 'error')
+      } else {
+        notify(t.admin.common.errSaveFailed, 'error')
+      }
     } finally {
       setSaving(false)
     }
@@ -109,6 +126,9 @@ export function AdminFaqsPage() {
       await adminService.deleteFaq(deleteTarget.id)
       notify(t.admin.common.deletedToast, 'success')
       setDeleteTarget(null)
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : t.admin.common.errDeleteFailed, 'error')
     } finally {
       setDeleting(false)
     }
@@ -125,6 +145,13 @@ export function AdminFaqsPage() {
 
       {loading ? (
         <TableSkeleton rows={5} />
+      ) : loadError ? (
+        <ErrorState
+          title={t.common.retry}
+          description={loadError}
+          retryLabel={t.common.retry}
+          onRetry={() => setReloadKey((k) => k + 1)}
+        />
       ) : faqs.length === 0 ? (
         <EmptyState
           title={t.faqs.emptyTitle}

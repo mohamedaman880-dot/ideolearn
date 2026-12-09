@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { FilterChip, SearchField } from '@/components/ui/FormControls'
-import { EmptyState, TableSkeleton } from '@/components/ui/States'
+import { EmptyState, ErrorState, TableSkeleton } from '@/components/ui/States'
 import { WhatsAppButton } from '@/components/ui/WhatsAppButton'
 import { useCms } from '@/context/CmsContext'
 import { useLanguage } from '@/context/LanguageContext'
@@ -20,22 +20,28 @@ const FAQ_CATEGORIES: Array<FaqCategoryKey | 'all'> = [
 ]
 
 export function FaqsPage() {
-  const { dbRevision, siteSettings } = useCms()
+  const { siteSettings } = useCms()
   const { pick, t } = useLanguage()
 
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<FaqCategoryKey | 'all'>('all')
+  const [reloadKey, setReloadKey] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [faqs, setFaqs] = useState<Faq[]>([])
 
   useEffect(() => {
     if (!siteSettings.faqsEnabled) return
     let active = true
     setLoading(true)
+    setError(null)
     publicService
       .listFaqs({ q: query, category })
       .then((list) => {
         if (active) setFaqs(list)
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : t.faqs.emptyDesc)
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -43,7 +49,7 @@ export function FaqsPage() {
     return () => {
       active = false
     }
-  }, [query, category, dbRevision, siteSettings.faqsEnabled])
+  }, [query, category, reloadKey, siteSettings.faqsEnabled, t.faqs.emptyDesc])
 
   if (!siteSettings.faqsEnabled) {
     return (
@@ -93,6 +99,13 @@ export function FaqsPage() {
       <div className="mt-8">
         {loading ? (
           <TableSkeleton rows={5} />
+        ) : error ? (
+          <ErrorState
+            title={t.common.retry}
+            description={error}
+            retryLabel={t.common.retry}
+            onRetry={() => setReloadKey((k) => k + 1)}
+          />
         ) : faqs.length === 0 ? (
           <EmptyState
             title={t.faqs.emptyTitle}

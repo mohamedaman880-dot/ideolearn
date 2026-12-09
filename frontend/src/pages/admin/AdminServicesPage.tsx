@@ -1,47 +1,42 @@
 import { Edit2, ImagePlus, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { PublishStatusBadge } from '@/components/domain/AdminBadges'
-import { ListBuilderField } from '@/components/domain/ListBuilderField'
 import { MediaPickerDialog } from '@/components/domain/MediaPickerDialog'
-import { Alert } from '@/components/ui/Alert'
+import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
-import { FieldWrapper, Input, Select, Textarea } from '@/components/ui/FormControls'
+import { FieldWrapper, Input, Select, SwitchToggle, Textarea } from '@/components/ui/FormControls'
 import { Modal } from '@/components/ui/Modal'
-import { EmptyState, TableSkeleton } from '@/components/ui/States'
+import { EmptyState, ErrorState, TableSkeleton } from '@/components/ui/States'
 import { Table } from '@/components/ui/Table'
-import { useCms } from '@/context/CmsContext'
 import { useLanguage } from '@/context/LanguageContext'
 import { useToast } from '@/context/ToastContext'
-import { slugify } from '@/lib/utils'
+import { ApiError } from '@/lib/api'
 import { adminService } from '@/services/adminService'
+import { extractValidationFeedback, isValidBackendUrl } from '@/services/catalogMappers'
 import type { PublishStatus, Service } from '@/types/domain'
 
 type ServiceFormState = Omit<Service, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
 
 function createEmptyService(nextOrder = 1): ServiceFormState {
   return {
-    slug: '',
     titleEn: '',
     titleAr: '',
-    shortDescEn: '',
-    shortDescAr: '',
     descriptionEn: '',
     descriptionAr: '',
-    featuresEn: [],
-    featuresAr: [],
     imageUrl: null,
     whatsappMessageEn: 'Hello IdeoLearn, I would like information about this student service.',
     whatsappMessageAr: 'مرحباً ايديو ليرن، أرغب في معرفة تفاصيل هذه الخدمة الطلابية.',
     displayOrder: nextOrder,
     isFeatured: false,
     status: 'DRAFT',
-    internalFeeNote: '',
   }
 }
 
 export function AdminServicesPage() {
-  const { dbRevision } = useCms()
+  const [reloadKey, setReloadKey] = useState(0)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
   const { lang, pick, t } = useLanguage()
   const { notify } = useToast()
 
@@ -58,10 +53,14 @@ export function AdminServicesPage() {
   useEffect(() => {
     let active = true
     setLoading(true)
+    setLoadError(null)
     adminService
       .listServices()
       .then((list) => {
         if (active) setServices(list)
+      })
+      .catch((err) => {
+        if (active) setLoadError(err instanceof Error ? err.message : t.admin.common.errSaveFailed)
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -69,7 +68,7 @@ export function AdminServicesPage() {
     return () => {
       active = false
     }
-  }, [dbRevision])
+  }, [reloadKey, t.admin.common.errSaveFailed])
 
   const openCreate = () => {
     setForm(createEmptyService(services.length + 1))
@@ -78,7 +77,7 @@ export function AdminServicesPage() {
   }
 
   const openEdit = (srv: Service) => {
-    setForm({ ...srv, internalFeeNote: srv.internalFeeNote ?? '' })
+    setForm({ ...srv })
     setErrors({})
     setModalOpen(true)
   }
@@ -86,9 +85,20 @@ export function AdminServicesPage() {
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
     const nextErrors: Record<string, string> = {}
-    if (!form.titleEn.trim()) nextErrors.titleEn = t.admin.common.errTitleEn
-    if (!form.titleAr.trim()) nextErrors.titleAr = t.admin.common.errTitleAr
-    if (!form.slug.trim()) nextErrors.slug = t.admin.common.errSlug
+    if (form.titleEn.trim().length < 2) nextErrors.titleEn = t.admin.common.errTitleEn
+    if (form.titleAr.trim().length < 2) nextErrors.titleAr = t.admin.common.errTitleAr
+    if (form.descriptionEn.trim().length < 5) nextErrors.descriptionEn = t.admin.common.errShortDescEn
+    if (form.descriptionAr.trim().length < 5) nextErrors.descriptionAr = t.admin.common.errShortDescAr
+    if (form.whatsappMessageEn.trim().length < 2) {
+      nextErrors.whatsappMessageEn = t.admin.common.errWhatsappEn
+    }
+    if (form.whatsappMessageAr.trim().length < 2) {
+      nextErrors.whatsappMessageAr = t.admin.common.errWhatsappAr
+    }
+    if (form.imageUrl && !isValidBackendUrl(form.imageUrl)) {
+      nextErrors.imageUrl = t.admin.common.errMockMediaUrl
+    }
+
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
       notify(t.admin.common.validationError, 'error')
@@ -99,13 +109,27 @@ export function AdminServicesPage() {
     try {
       await adminService.saveService({
         ...form,
-        slug: slugify(form.slug),
-        descriptionEn: form.descriptionEn.trim() || form.shortDescEn.trim(),
-        descriptionAr: form.descriptionAr.trim() || form.shortDescAr.trim(),
-        internalFeeNote: form.internalFeeNote?.trim() || null,
+        titleEn: form.titleEn.trim(),
+        titleAr: form.titleAr.trim(),
+        descriptionEn: form.descriptionEn.trim(),
+        descriptionAr: form.descriptionAr.trim(),
+        whatsappMessageEn: form.whatsappMessageEn.trim(),
+        whatsappMessageAr: form.whatsappMessageAr.trim(),
+        imageUrl: form.imageUrl?.trim() || null,
       })
       notify(form.id ? t.admin.common.savedToast : t.admin.common.createdToast, 'success')
       setModalOpen(false)
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const { fieldErrors, summary } = extractValidationFeedback(err)
+        if (Object.keys(fieldErrors).length > 0) {
+          setErrors((prev) => ({ ...prev, ...fieldErrors }))
+        }
+        notify(summary || t.admin.common.errSaveFailed, 'error')
+      } else {
+        notify(t.admin.common.errSaveFailed, 'error')
+      }
     } finally {
       setSaving(false)
     }
@@ -118,6 +142,9 @@ export function AdminServicesPage() {
       await adminService.deleteService(deleteTarget.id)
       notify(t.admin.common.deletedToast, 'success')
       setDeleteTarget(null)
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : t.admin.common.errDeleteFailed, 'error')
     } finally {
       setDeleting(false)
     }
@@ -125,10 +152,7 @@ export function AdminServicesPage() {
 
   return (
     <div className="space-y-6 text-start">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Alert tone="info" className="flex-1">
-          {t.admin.services.cmsOnlyAlert}
-        </Alert>
+      <div className="flex justify-end">
         <Button variant="primary" size="md" onClick={openCreate}>
           <Plus className="h-4 w-4" aria-hidden="true" />
           <span>{t.admin.common.addNew}</span>
@@ -137,6 +161,13 @@ export function AdminServicesPage() {
 
       {loading ? (
         <TableSkeleton rows={5} />
+      ) : loadError ? (
+        <ErrorState
+          title={t.common.retry}
+          description={loadError}
+          retryLabel={t.common.retry}
+          onRetry={() => setReloadKey((k) => k + 1)}
+        />
       ) : services.length === 0 ? (
         <EmptyState
           title={t.services.emptyTitle}
@@ -153,6 +184,7 @@ export function AdminServicesPage() {
             <Table.Row>
               <Table.Head>{t.admin.common.titleCol}</Table.Head>
               <Table.Head>{t.admin.common.sortOrderCol}</Table.Head>
+              <Table.Head>{t.admin.common.featured}</Table.Head>
               <Table.Head>{t.admin.common.status}</Table.Head>
               <Table.Head>{t.admin.common.actions}</Table.Head>
             </Table.Row>
@@ -167,6 +199,13 @@ export function AdminServicesPage() {
                   </p>
                 </Table.Cell>
                 <Table.Cell className="font-numeric font-bold">{srv.displayOrder}</Table.Cell>
+                <Table.Cell>
+                  {srv.isFeatured ? (
+                    <Badge tone="gold">{t.common.featured}</Badge>
+                  ) : (
+                    <span className="text-xs text-[var(--text-muted)]">—</span>
+                  )}
+                </Table.Cell>
                 <Table.Cell>
                   <PublishStatusBadge status={srv.status} />
                 </Table.Cell>
@@ -219,14 +258,7 @@ export function AdminServicesPage() {
                 dir="ltr"
                 value={form.titleEn}
                 hasError={Boolean(errors.titleEn)}
-                onChange={(e) => {
-                  const val = e.target.value
-                  setForm((prev) => ({
-                    ...prev,
-                    titleEn: val,
-                    slug: prev.id || prev.slug ? prev.slug : slugify(val),
-                  }))
-                }}
+                onChange={(e) => setForm((prev) => ({ ...prev, titleEn: e.target.value }))}
               />
             </FieldWrapper>
             <FieldWrapper label={t.admin.services.titleAr} error={errors.titleAr} required>
@@ -237,13 +269,87 @@ export function AdminServicesPage() {
                 onChange={(e) => setForm((prev) => ({ ...prev, titleAr: e.target.value }))}
               />
             </FieldWrapper>
-            <FieldWrapper label={t.admin.services.slug} error={errors.slug} required>
-              <Input
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FieldWrapper label={t.admin.services.fullDescEn} error={errors.descriptionEn} required>
+              <Textarea
                 dir="ltr"
-                value={form.slug}
-                onChange={(e) => setForm((prev) => ({ ...prev, slug: e.target.value }))}
+                rows={4}
+                value={form.descriptionEn}
+                hasError={Boolean(errors.descriptionEn)}
+                onChange={(e) => setForm((prev) => ({ ...prev, descriptionEn: e.target.value }))}
               />
             </FieldWrapper>
+            <FieldWrapper label={t.admin.services.fullDescAr} error={errors.descriptionAr} required>
+              <Textarea
+                dir="rtl"
+                rows={4}
+                value={form.descriptionAr}
+                hasError={Boolean(errors.descriptionAr)}
+                onChange={(e) => setForm((prev) => ({ ...prev, descriptionAr: e.target.value }))}
+              />
+            </FieldWrapper>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FieldWrapper label={t.admin.services.whatsappEn} error={errors.whatsappMessageEn} required>
+              <Input
+                dir="ltr"
+                value={form.whatsappMessageEn}
+                hasError={Boolean(errors.whatsappMessageEn)}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, whatsappMessageEn: e.target.value }))
+                }
+              />
+            </FieldWrapper>
+            <FieldWrapper label={t.admin.services.whatsappAr} error={errors.whatsappMessageAr} required>
+              <Input
+                dir="rtl"
+                value={form.whatsappMessageAr}
+                hasError={Boolean(errors.whatsappMessageAr)}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, whatsappMessageAr: e.target.value }))
+                }
+              />
+            </FieldWrapper>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <span className="text-sm font-semibold text-[var(--text-primary)]">
+                {t.admin.services.serviceImage}
+              </span>
+              <div className="flex flex-wrap items-center gap-3">
+                {form.imageUrl ? (
+                  <img
+                    src={form.imageUrl}
+                    alt=""
+                    className="h-14 w-24 rounded-lg border border-[var(--border-default)] object-cover"
+                  />
+                ) : null}
+                <Button type="button" variant="outline" size="sm" onClick={() => setMediaOpen(true)}>
+                  <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                  <span>{t.admin.common.pickFromMedia}</span>
+                </Button>
+                {form.imageUrl ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setForm((prev) => ({ ...prev, imageUrl: null }))}
+                  >
+                    {t.admin.common.clearImage}
+                  </Button>
+                ) : null}
+              </div>
+              {errors.imageUrl ? (
+                <p className="text-xs font-medium text-[var(--status-danger-text)]">
+                  {errors.imageUrl}
+                </p>
+              ) : null}
+            </div>
+
             <div className="grid grid-cols-2 gap-3">
               <FieldWrapper label={t.admin.services.sortOrder}>
                 <Input
@@ -269,108 +375,11 @@ export function AdminServicesPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FieldWrapper label={t.admin.services.shortDescEn}>
-              <Textarea
-                dir="ltr"
-                rows={2}
-                value={form.shortDescEn}
-                onChange={(e) => setForm((prev) => ({ ...prev, shortDescEn: e.target.value }))}
-              />
-            </FieldWrapper>
-            <FieldWrapper label={t.admin.services.shortDescAr}>
-              <Textarea
-                dir="rtl"
-                rows={2}
-                value={form.shortDescAr}
-                onChange={(e) => setForm((prev) => ({ ...prev, shortDescAr: e.target.value }))}
-              />
-            </FieldWrapper>
-            <FieldWrapper label={t.admin.services.fullDescEn}>
-              <Textarea
-                dir="ltr"
-                rows={3}
-                value={form.descriptionEn}
-                onChange={(e) => setForm((prev) => ({ ...prev, descriptionEn: e.target.value }))}
-              />
-            </FieldWrapper>
-            <FieldWrapper label={t.admin.services.fullDescAr}>
-              <Textarea
-                dir="rtl"
-                rows={3}
-                value={form.descriptionAr}
-                onChange={(e) => setForm((prev) => ({ ...prev, descriptionAr: e.target.value }))}
-              />
-            </FieldWrapper>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <ListBuilderField
-              label={t.admin.services.featuresEn}
-              dir="ltr"
-              items={form.featuresEn}
-              onChange={(next) => setForm((prev) => ({ ...prev, featuresEn: next }))}
-            />
-            <ListBuilderField
-              label={t.admin.services.featuresAr}
-              dir="rtl"
-              items={form.featuresAr}
-              onChange={(next) => setForm((prev) => ({ ...prev, featuresAr: next }))}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <FieldWrapper label={t.admin.services.whatsappEn}>
-              <Input
-                dir="ltr"
-                value={form.whatsappMessageEn}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, whatsappMessageEn: e.target.value }))
-                }
-              />
-            </FieldWrapper>
-            <FieldWrapper label={t.admin.services.whatsappAr}>
-              <Input
-                dir="rtl"
-                value={form.whatsappMessageAr}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, whatsappMessageAr: e.target.value }))
-                }
-              />
-            </FieldWrapper>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <span className="text-sm font-semibold text-[var(--text-primary)]">
-                {t.admin.services.serviceImage}
-              </span>
-              <div className="flex items-center gap-3">
-                {form.imageUrl ? (
-                  <img
-                    src={form.imageUrl}
-                    alt=""
-                    className="h-14 w-24 rounded-lg border border-[var(--border-default)] object-cover"
-                  />
-                ) : null}
-                <Button type="button" variant="outline" size="sm" onClick={() => setMediaOpen(true)}>
-                  <ImagePlus className="h-4 w-4" aria-hidden="true" />
-                  <span>{t.admin.common.pickFromMedia}</span>
-                </Button>
-              </div>
-            </div>
-            <FieldWrapper
-              label={t.admin.services.internalNote}
-              hint={t.admin.services.internalNoteHint}
-            >
-              <Input
-                value={form.internalFeeNote ?? ''}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, internalFeeNote: e.target.value }))
-                }
-              />
-            </FieldWrapper>
-          </div>
+          <SwitchToggle
+            label={t.admin.common.featured}
+            checked={form.isFeatured}
+            onChange={(checked) => setForm((prev) => ({ ...prev, isFeatured: checked }))}
+          />
         </form>
       </Modal>
 

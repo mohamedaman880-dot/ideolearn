@@ -485,7 +485,7 @@ export function HomePage() {
                     {pick(srv.titleEn, srv.titleAr)}
                   </h3>
                   <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">
-                    {pick(srv.shortDescEn, srv.shortDescAr)}
+                    {pick(srv.shortDescEn ?? srv.descriptionEn, srv.shortDescAr ?? srv.descriptionAr)}
                   </p>
                 </div>
                 <div className="mt-5 flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4">

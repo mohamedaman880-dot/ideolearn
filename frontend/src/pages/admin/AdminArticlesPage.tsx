@@ -7,14 +7,15 @@ import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { FieldWrapper, Input, SearchField, Select, Textarea } from '@/components/ui/FormControls'
 import { Modal } from '@/components/ui/Modal'
-import { EmptyState, TableSkeleton } from '@/components/ui/States'
+import { EmptyState, ErrorState, TableSkeleton } from '@/components/ui/States'
 import { Table } from '@/components/ui/Table'
 import { Tabs } from '@/components/ui/Tabs'
-import { useCms } from '@/context/CmsContext'
 import { useLanguage } from '@/context/LanguageContext'
 import { useToast } from '@/context/ToastContext'
+import { ApiError } from '@/lib/api'
 import { formatDateDisplay, slugify } from '@/lib/utils'
 import { adminService } from '@/services/adminService'
+import { extractValidationFeedback, isValidBackendUrl } from '@/services/catalogMappers'
 import type { Article, PublishStatus } from '@/types/domain'
 
 type ArticleFormState = Omit<Article, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
@@ -37,14 +38,15 @@ function createEmptyArticle(): ArticleFormState {
 }
 
 export function AdminArticlesPage() {
-  const { dbRevision } = useCms()
   const { lang, pick, t } = useLanguage()
   const { notify } = useToast()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<PublishStatus | 'ALL'>('ALL')
+  const [reloadKey, setReloadKey] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [articles, setArticles] = useState<Article[]>([])
 
   const [modalOpen, setModalOpen] = useState(false)
@@ -58,10 +60,14 @@ export function AdminArticlesPage() {
   useEffect(() => {
     let active = true
     setLoading(true)
+    setLoadError(null)
     adminService
       .listArticles({ q: query, status: statusFilter })
       .then((list) => {
         if (active) setArticles(list)
+      })
+      .catch((err) => {
+        if (active) setLoadError(err instanceof Error ? err.message : t.admin.common.errSaveFailed)
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -69,7 +75,7 @@ export function AdminArticlesPage() {
     return () => {
       active = false
     }
-  }, [query, statusFilter, dbRevision])
+  }, [query, statusFilter, reloadKey, t.admin.common.errSaveFailed])
 
   useEffect(() => {
     if (searchParams.get('new') === '1') {
@@ -102,10 +108,26 @@ export function AdminArticlesPage() {
   const handleSave = async (e: FormEvent) => {
     e.preventDefault()
     const nextErrors: Record<string, string> = {}
-    if (!form.titleEn.trim()) nextErrors.titleEn = t.admin.common.errTitleEn
-    if (!form.titleAr.trim()) nextErrors.titleAr = t.admin.common.errTitleAr
-    if (!form.slug.trim()) nextErrors.slug = t.admin.common.errSlug
-    if (!form.excerptEn.trim()) nextErrors.excerptEn = t.admin.common.errExcerptEn
+    const normalizedSlug = form.slug.trim().toLowerCase()
+    const effectiveExcerptAr = form.excerptAr.trim() || form.excerptEn.trim()
+    const effectiveContentEn = form.contentEn.trim() || form.excerptEn.trim()
+    const effectiveContentAr = form.contentAr.trim() || effectiveExcerptAr
+
+    if (form.titleEn.trim().length < 3) nextErrors.titleEn = t.admin.common.errTitleEn
+    if (form.titleAr.trim().length < 3) nextErrors.titleAr = t.admin.common.errTitleAr
+    if (normalizedSlug.length < 2 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(normalizedSlug)) {
+      nextErrors.slug = t.admin.common.errSlug
+    }
+    if (form.categoryEn.trim().length < 2) nextErrors.categoryEn = t.admin.common.errCategoryEn
+    if (form.categoryAr.trim().length < 2) nextErrors.categoryAr = t.admin.common.errCategoryAr
+    if (form.excerptEn.trim().length < 10) nextErrors.excerptEn = t.admin.common.errExcerptEn
+    if (effectiveExcerptAr.length < 10) nextErrors.excerptAr = t.admin.common.errExcerptAr
+    if (effectiveContentEn.length < 20) nextErrors.contentEn = t.admin.common.errContentEn
+    if (effectiveContentAr.length < 20) nextErrors.contentAr = t.admin.common.errContentAr
+    if (form.coverImageUrl && !isValidBackendUrl(form.coverImageUrl)) {
+      nextErrors.coverImageUrl = t.admin.common.errMockMediaUrl
+    }
+
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
       notify(t.admin.common.validationError, 'error')
@@ -116,13 +138,35 @@ export function AdminArticlesPage() {
     try {
       await adminService.saveArticle({
         ...form,
-        slug: slugify(form.slug),
-        excerptAr: form.excerptAr.trim() || form.excerptEn.trim(),
-        contentEn: form.contentEn.trim() || form.excerptEn.trim(),
-        contentAr: form.contentAr.trim() || form.excerptAr.trim(),
+        slug: normalizedSlug,
+        titleEn: form.titleEn.trim(),
+        titleAr: form.titleAr.trim(),
+        categoryEn: form.categoryEn.trim(),
+        categoryAr: form.categoryAr.trim(),
+        excerptEn: form.excerptEn.trim(),
+        excerptAr: effectiveExcerptAr,
+        contentEn: effectiveContentEn,
+        contentAr: effectiveContentAr,
+        coverImageUrl: form.coverImageUrl?.trim() || null,
       })
       notify(form.id ? t.admin.common.savedToast : t.admin.common.createdToast, 'success')
       setModalOpen(false)
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.status === 409 || err.code === 'DUPLICATE_RECORD') {
+          setErrors((prev) => ({ ...prev, slug: t.admin.common.errDuplicateSlug }))
+          notify(t.admin.common.errDuplicateSlug, 'error')
+        } else {
+          const { fieldErrors, summary } = extractValidationFeedback(err)
+          if (Object.keys(fieldErrors).length > 0) {
+            setErrors((prev) => ({ ...prev, ...fieldErrors }))
+          }
+          notify(summary || t.admin.common.errSaveFailed, 'error')
+        }
+      } else {
+        notify(t.admin.common.errSaveFailed, 'error')
+      }
     } finally {
       setSaving(false)
     }
@@ -135,6 +179,9 @@ export function AdminArticlesPage() {
       await adminService.deleteArticle(deleteTarget.id)
       notify(t.admin.common.deletedToast, 'success')
       setDeleteTarget(null)
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : t.admin.common.errDeleteFailed, 'error')
     } finally {
       setDeleting(false)
     }
@@ -169,6 +216,13 @@ export function AdminArticlesPage() {
 
       {loading ? (
         <TableSkeleton rows={5} />
+      ) : loadError ? (
+        <ErrorState
+          title={t.common.retry}
+          description={loadError}
+          retryLabel={t.common.retry}
+          onRetry={() => setReloadKey((k) => k + 1)}
+        />
       ) : articles.length === 0 ? (
         <EmptyState
           title={t.articles.emptyTitle}
@@ -287,17 +341,19 @@ export function AdminArticlesPage() {
               />
             </FieldWrapper>
             <div className="grid grid-cols-2 gap-3">
-              <FieldWrapper label={t.admin.articles.categoryEn}>
+              <FieldWrapper label={t.admin.articles.categoryEn} error={errors.categoryEn} required>
                 <Input
                   dir="ltr"
                   value={form.categoryEn}
+                  hasError={Boolean(errors.categoryEn)}
                   onChange={(e) => setForm((prev) => ({ ...prev, categoryEn: e.target.value }))}
                 />
               </FieldWrapper>
-              <FieldWrapper label={t.admin.articles.categoryAr}>
+              <FieldWrapper label={t.admin.articles.categoryAr} error={errors.categoryAr} required>
                 <Input
                   dir="rtl"
                   value={form.categoryAr}
+                  hasError={Boolean(errors.categoryAr)}
                   onChange={(e) => setForm((prev) => ({ ...prev, categoryAr: e.target.value }))}
                 />
               </FieldWrapper>
@@ -314,11 +370,12 @@ export function AdminArticlesPage() {
                 onChange={(e) => setForm((prev) => ({ ...prev, excerptEn: e.target.value }))}
               />
             </FieldWrapper>
-            <FieldWrapper label={t.admin.articles.excerptAr}>
+            <FieldWrapper label={t.admin.articles.excerptAr} error={errors.excerptAr} required>
               <Textarea
                 dir="rtl"
                 rows={2}
                 value={form.excerptAr}
+                hasError={Boolean(errors.excerptAr)}
                 onChange={(e) => setForm((prev) => ({ ...prev, excerptAr: e.target.value }))}
               />
             </FieldWrapper>
@@ -355,9 +412,15 @@ export function AdminArticlesPage() {
                 dir="ltr"
                 rows={8}
                 value={form.contentEn}
+                hasError={Boolean(errors.contentEn)}
                 onChange={(e) => setForm((prev) => ({ ...prev, contentEn: e.target.value }))}
                 placeholder={t.admin.articles.bodyEnPlaceholder}
               />
+              {errors.contentEn ? (
+                <p className="text-xs font-medium text-[var(--status-danger-text)]">
+                  {errors.contentEn}
+                </p>
+              ) : null}
             </Tabs.Content>
 
             <Tabs.Content value="ar" className="space-y-2">
@@ -385,9 +448,15 @@ export function AdminArticlesPage() {
                 dir="rtl"
                 rows={8}
                 value={form.contentAr}
+                hasError={Boolean(errors.contentAr)}
                 onChange={(e) => setForm((prev) => ({ ...prev, contentAr: e.target.value }))}
                 placeholder={t.admin.articles.bodyArPlaceholder}
               />
+              {errors.contentAr ? (
+                <p className="text-xs font-medium text-[var(--status-danger-text)]">
+                  {errors.contentAr}
+                </p>
+              ) : null}
             </Tabs.Content>
           </Tabs.Root>
 
@@ -396,7 +465,7 @@ export function AdminArticlesPage() {
               <span className="text-sm font-semibold text-[var(--text-primary)]">
                 {t.admin.articles.coverImage}
               </span>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 {form.coverImageUrl ? (
                   <img
                     src={form.coverImageUrl}
@@ -408,7 +477,22 @@ export function AdminArticlesPage() {
                   <ImagePlus className="h-4 w-4" aria-hidden="true" />
                   <span>{t.admin.common.pickFromMedia}</span>
                 </Button>
+                {form.coverImageUrl ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setForm((prev) => ({ ...prev, coverImageUrl: null }))}
+                  >
+                    {t.admin.common.clearImage}
+                  </Button>
+                ) : null}
               </div>
+              {errors.coverImageUrl ? (
+                <p className="text-xs font-medium text-[var(--status-danger-text)]">
+                  {errors.coverImageUrl}
+                </p>
+              ) : null}
             </div>
 
             <FieldWrapper label={t.admin.common.status}>

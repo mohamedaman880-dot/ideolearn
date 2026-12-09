@@ -4,24 +4,27 @@ import { Alert } from '@/components/ui/Alert'
 import { Card } from '@/components/ui/Card'
 import { CardGridSkeleton, EmptyState } from '@/components/ui/States'
 import { WhatsAppButton } from '@/components/ui/WhatsAppButton'
-import { useCms } from '@/context/CmsContext'
 import { useLanguage } from '@/context/LanguageContext'
 import { publicService } from '@/services/publicService'
 import type { PublicService } from '@/types/domain'
+import {ErrorState } from '@/components/ui/States'
 
 export function ServicesPage() {
-  const { dbRevision } = useCms()
   const { lang, pick, t } = useLanguage()
   const [loading, setLoading] = useState(true)
   const [services, setServices] = useState<PublicService[]>([])
-
+  const [error,setError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
   useEffect(() => {
     let active = true
     setLoading(true)
+    setError(null)
     publicService
       .listServices()
       .then((list) => {
         if (active) setServices(list)
+      }).catch((error)=>{
+        if(active) setError(error.message)
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -29,7 +32,7 @@ export function ServicesPage() {
     return () => {
       active = false
     }
-  }, [dbRevision])
+  }, [reloadKey])
 
   return (
     <div className="container-page py-10 sm:py-12">
@@ -49,7 +52,13 @@ export function ServicesPage() {
       <div className="mt-8">
         {loading ? (
           <CardGridSkeleton count={6} />
-        ) : services.length === 0 ? (
+        ) : error ? (
+          <ErrorState
+            title={t.common.retry}
+            description={error}
+            retryLabel={t.common.retry}
+            onRetry={() => setReloadKey((k) => k + 1)}
+          /> ) : services.length === 0 ? (
           <EmptyState
             title={t.services.emptyTitle}
             description={t.services.emptyDesc}
@@ -61,7 +70,7 @@ export function ServicesPage() {
               const title = pick(service.titleEn, service.titleAr)
               const description = pick(service.descriptionEn, service.descriptionAr)
               const features =
-                lang === 'ar' && service.featuresAr.length ? service.featuresAr : service.featuresEn
+            (lang === 'ar' && service.featuresAr?.length ? service.featuresAr : service.featuresEn) ?? []
               const message = pick(service.whatsappMessageEn, service.whatsappMessageAr)
               const isReversed = index % 2 === 1
 

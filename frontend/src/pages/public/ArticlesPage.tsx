@@ -4,14 +4,14 @@ import { ArticleCard } from '@/components/domain/ArticleCard'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { FilterChip, SearchField } from '@/components/ui/FormControls'
 import { Pagination } from '@/components/ui/Pagination'
-import { CardGridSkeleton, EmptyState } from '@/components/ui/States'
+import { CardGridSkeleton, EmptyState ,ErrorState} from '@/components/ui/States'
 import { useCms } from '@/context/CmsContext'
 import { useLanguage } from '@/context/LanguageContext'
 import { publicService } from '@/services/publicService'
 import type { Article } from '@/types/domain'
 
 export function ArticlesPage() {
-  const { dbRevision, siteSettings } = useCms()
+  const { siteSettings } = useCms()
   const { pick, t } = useLanguage()
 
   const [query, setQuery] = useState('')
@@ -21,23 +21,31 @@ export function ArticlesPage() {
   const [articles, setArticles] = useState<Article[]>([])
   const [totalPages, setTotalPages] = useState(1)
   const [categories, setCategories] = useState<Array<{ en: string; ar: string }>>([])
+  const [error,setError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
-    publicService.listArticles({ limit: 50 }).then((res) => {
-      const seen = new Map<string, { en: string; ar: string }>()
-      res.items.forEach((a) => {
-        if (!seen.has(a.categoryEn)) {
-          seen.set(a.categoryEn, { en: a.categoryEn, ar: a.categoryAr })
-        }
+    publicService
+      .listArticles({ limit: 50 })
+      .then((res) => {
+        const seen = new Map<string, { en: string; ar: string }>()
+        res.items.forEach((a) => {
+          if (!seen.has(a.categoryEn)) {
+            seen.set(a.categoryEn, { en: a.categoryEn, ar: a.categoryAr })
+          }
+        })
+        setCategories(Array.from(seen.values()))
       })
-      setCategories(Array.from(seen.values()))
-    })
-  }, [dbRevision])
+      .catch(() => {
+        // Ignore category chip fetch error when main list already handles error UI
+      })
+  }, [reloadKey])
 
   useEffect(() => {
     if (!siteSettings.articlesEnabled) return
     let active = true
     setLoading(true)
+    setError(null)
     publicService
       .listArticles({
         q: query,
@@ -50,13 +58,16 @@ export function ArticlesPage() {
         setArticles(res.items)
         setTotalPages(res.meta.totalPages)
       })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : t.articles.emptyDesc)
+      })
       .finally(() => {
         if (active) setLoading(false)
       })
     return () => {
       active = false
     }
-  }, [query, category, page, dbRevision, siteSettings.articlesEnabled])
+  }, [query, category, page,reloadKey,siteSettings.articlesEnabled])
 
   if (!siteSettings.articlesEnabled) {
     return (
@@ -143,7 +154,14 @@ export function ArticlesPage() {
       <div className="mt-8">
         {loading ? (
           <CardGridSkeleton count={4} />
-        ) : articles.length === 0 ? (
+        ) : error ? (
+            <ErrorState
+              title={t.common.retry}
+              description={error}
+              retryLabel={t.common.retry}
+              onRetry={() => setReloadKey((k) => k + 1)}
+            />
+          ) : articles.length === 0 ? (
           <EmptyState
             title={t.articles.emptyTitle}
             description={t.articles.emptyDesc}

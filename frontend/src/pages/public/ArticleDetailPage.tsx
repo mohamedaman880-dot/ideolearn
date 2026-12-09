@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { Panel } from '@/components/ui/Card'
-import { EmptyState, Skeleton } from '@/components/ui/States'
+import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States'
 import { WhatsAppButton } from '@/components/ui/WhatsAppButton'
 import { useCms } from '@/context/CmsContext'
 import { useLanguage } from '@/context/LanguageContext'
@@ -37,11 +37,13 @@ function renderEditorialBlocks(rawText: string) {
 
 export function ArticleDetailPage() {
   const { slug } = useParams<{ slug: string }>()
-  const { dbRevision, siteSettings } = useCms()
+  const { siteSettings } = useCms()
   const { lang, pick, t } = useLanguage()
   const { notify } = useToast()
 
+  const [reloadKey, setReloadKey] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [article, setArticle] = useState<Article | null>(null)
   const [related, setRelated] = useState<Article[]>([])
   const [copied, setCopied] = useState(false)
@@ -49,6 +51,7 @@ export function ArticleDetailPage() {
   useEffect(() => {
     let active = true
     setLoading(true)
+    setError(null)
     publicService
       .getArticleBySlug(slug ?? '')
       .then((res) => {
@@ -56,13 +59,19 @@ export function ArticleDetailPage() {
         setArticle(res?.article ?? null)
         setRelated(res?.related ?? [])
       })
+      .catch((err) => {
+        if (!active) return
+        setArticle(null)
+        setRelated([])
+        setError(err instanceof Error ? err.message : t.articles.notFoundDesc)
+      })
       .finally(() => {
         if (active) setLoading(false)
       })
     return () => {
       active = false
     }
-  }, [slug, dbRevision])
+  }, [slug, reloadKey, t.articles.notFoundDesc])
 
   if (!siteSettings.articlesEnabled) {
     return (
@@ -86,6 +95,19 @@ export function ArticleDetailPage() {
         <Skeleton className="h-5 w-64" />
         <Skeleton className="h-72 w-full rounded-2xl" />
         <Skeleton className="h-48 w-full" />
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="container-page py-16">
+        <ErrorState
+          title={t.common.retry}
+          description={error}
+          retryLabel={t.common.retry}
+          onRetry={() => setReloadKey((k) => k + 1)}
+        />
       </div>
     )
   }
