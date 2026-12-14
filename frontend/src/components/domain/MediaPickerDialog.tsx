@@ -7,6 +7,7 @@ import { Modal } from '@/components/ui/Modal'
 import { Tabs } from '@/components/ui/Tabs'
 import { useLanguage } from '@/context/LanguageContext'
 import { useToast } from '@/context/ToastContext'
+import { ApiError } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
 import { adminService } from '@/services/adminService'
 import type { MediaAsset, MediaFolder } from '@/types/domain'
@@ -46,13 +47,18 @@ export function MediaPickerDialog({
       .then((list) => {
         if (active) setAssets(list)
       })
+      .catch((err) => {
+        if (active) {
+          notify(err instanceof ApiError ? err.message : t.admin.common.errSaveFailed, 'error')
+        }
+      })
       .finally(() => {
         if (active) setLoading(false)
       })
     return () => {
       active = false
     }
-  }, [open])
+  }, [open, notify, t.admin.common.errSaveFailed])
 
   const handleUpload = async () => {
     if (!uploadFile) return
@@ -72,6 +78,8 @@ export function MediaPickerDialog({
       notify(t.admin.media.addedToast, 'success')
       onSelect(created.publicUrl)
       onClose()
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : t.admin.common.errSaveFailed, 'error')
     } finally {
       setUploading(false)
     }

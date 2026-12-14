@@ -585,6 +585,11 @@ export const ar = {
       resetDemoBtn: 'استعادة البيانات التجريبية الافتراضية',
       resetDemoToast: 'تمت استعادة البيانات المحلية إلى حالتها التجريبية الأولى.',
       saveSettingsBtn: 'حفظ إعدادات الموقع',
+      noticesHeading: 'إشعارات الدقة والإخلاء القانوني',
+      accuracyNoticeEn: 'إشعار الدقة (بالإنجليزية)',
+      accuracyNoticeAr: 'إشعار الدقة (بالعربية)',
+      legalNoticeEn: 'الإشعار القانوني (بالإنجليزية)',
+      legalNoticeAr: 'الإشعار القانوني (بالعربية)',
     },
     auditLogs: {
       filterActionAria: 'تصفية حسب الإجراء',
@@ -607,6 +612,7 @@ export const ar = {
         UPDATE: 'تعديل',
         DELETE: 'حذف',
         LOGIN: 'تسجيل دخول',
+        LOGOUT: 'تسجيل خروج',
       },
       entities: {
         university: 'جامعة',

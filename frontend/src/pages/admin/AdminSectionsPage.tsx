@@ -5,19 +5,23 @@ import { MediaPickerDialog } from '@/components/domain/MediaPickerDialog'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { FieldWrapper, Input, Select, Textarea } from '@/components/ui/FormControls'
-import { TableSkeleton } from '@/components/ui/States'
+import { EmptyState, ErrorState, TableSkeleton } from '@/components/ui/States'
 import { useCms } from '@/context/CmsContext'
 import { useLanguage } from '@/context/LanguageContext'
 import { useToast } from '@/context/ToastContext'
+import { ApiError } from '@/lib/api'
 import { adminService } from '@/services/adminService'
+import { extractValidationFeedback, isValidBackendUrl } from '@/services/catalogMappers'
 import type { PageSection, PublishStatus } from '@/types/domain'
 
 export function AdminSectionsPage() {
-  const { dbRevision } = useCms()
+  const { refreshCms } = useCms()
   const { t } = useLanguage()
   const { notify } = useToast()
 
+  const [reloadKey, setReloadKey] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [sections, setSections] = useState<PageSection[]>([])
   const [savingId, setSavingId] = useState<string | null>(null)
   const [pickerSectionId, setPickerSectionId] = useState<string | null>(null)
@@ -25,10 +29,16 @@ export function AdminSectionsPage() {
   useEffect(() => {
     let active = true
     setLoading(true)
+    setLoadError(null)
     adminService
       .listPageSections()
       .then((list) => {
         if (active) setSections(list)
+      })
+      .catch((err) => {
+        if (active) {
+          setLoadError(err instanceof ApiError ? err.message : t.admin.nav.sections)
+        }
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -36,7 +46,7 @@ export function AdminSectionsPage() {
     return () => {
       active = false
     }
-  }, [dbRevision])
+  }, [reloadKey, t.admin.nav.sections])
 
   const updateField = (id: string, patch: Partial<PageSection>) => {
     setSections((prev) => prev.map((sec) => (sec.id === id ? { ...sec, ...patch } : sec)))
@@ -44,16 +54,42 @@ export function AdminSectionsPage() {
 
   const handleSave = async (e: FormEvent, section: PageSection) => {
     e.preventDefault()
+    if (section.imageUrl && !isValidBackendUrl(section.imageUrl)) {
+      notify(t.admin.common.errMockMediaUrl, 'error')
+      return
+    }
     setSavingId(section.id)
     try {
-      await adminService.savePageSection(section)
+      const updated = await adminService.savePageSection(section)
+      setSections((prev) => prev.map((s) => (s.id === updated.id ? updated : s)))
+      await refreshCms()
       notify(t.admin.common.savedToast, 'success')
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const { summary } = extractValidationFeedback(err)
+        notify(summary || t.admin.common.errSaveFailed, 'error')
+      } else {
+        notify(t.admin.common.errSaveFailed, 'error')
+      }
     } finally {
       setSavingId(null)
     }
   }
 
   if (loading) return <TableSkeleton rows={6} />
+  if (loadError) {
+    return (
+      <ErrorState
+        title={t.common.retry}
+        description={loadError}
+        retryLabel={t.common.retry}
+        onRetry={() => setReloadKey((k) => k + 1)}
+      />
+    )
+  }
+  if (sections.length === 0) {
+    return <EmptyState title={t.admin.nav.sections} description={t.admin.nav.sections} />
+  }
 
   const activePickerSection = sections.find((s) => s.id === pickerSectionId)
 
@@ -229,6 +265,16 @@ export function AdminSectionsPage() {
                   <ImagePlus className="h-4 w-4" aria-hidden="true" />
                   <span>{t.admin.common.pickFromMedia}</span>
                 </Button>
+                {section.imageUrl ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => updateField(section.id, { imageUrl: null })}
+                  >
+                    {t.admin.common.clearImage}
+                  </Button>
+                ) : null}
               </div>
               <Button
                 type="submit"

@@ -4,15 +4,22 @@ import { AuditActionBadge } from '@/components/domain/AdminBadges'
 import { Button } from '@/components/ui/Button'
 import { Select } from '@/components/ui/FormControls'
 import { Pagination } from '@/components/ui/Pagination'
-import { EmptyState, TableSkeleton } from '@/components/ui/States'
+import { EmptyState, ErrorState, TableSkeleton } from '@/components/ui/States'
 import { Table } from '@/components/ui/Table'
-import { useCms } from '@/context/CmsContext'
 import { useLanguage } from '@/context/LanguageContext'
+import { ApiError } from '@/lib/api'
 import { formatDateDisplay } from '@/lib/utils'
 import { adminService } from '@/services/adminService'
 import type { AuditAction, AuditEntityType, AuditLog } from '@/types/domain'
 
-const ACTION_FILTERS: Array<AuditAction | 'ALL'> = ['ALL', 'CREATE', 'UPDATE', 'DELETE', 'LOGIN']
+const ACTION_FILTERS: Array<AuditAction | 'ALL'> = [
+  'ALL',
+  'CREATE',
+  'UPDATE',
+  'DELETE',
+  'LOGIN',
+  'LOGOUT',
+]
 const ENTITY_FILTERS: Array<AuditEntityType | 'ALL'> = [
   'ALL',
   'university',
@@ -27,21 +34,23 @@ const ENTITY_FILTERS: Array<AuditEntityType | 'ALL'> = [
 ]
 
 export function AdminAuditLogsPage() {
-  const { dbRevision } = useCms()
   const { lang, t } = useLanguage()
 
   const [actionFilter, setActionFilter] = useState<AuditAction | 'ALL'>('ALL')
   const [entityFilter, setEntityFilter] = useState<AuditEntityType | 'ALL'>('ALL')
   const [page, setPage] = useState(1)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
 
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [logs, setLogs] = useState<AuditLog[]>([])
   const [totalPages, setTotalPages] = useState(1)
 
   useEffect(() => {
     let active = true
     setLoading(true)
+    setLoadError(null)
     adminService
       .listAuditLogs({ action: actionFilter, entityType: entityFilter, page, limit: 8 })
       .then((res) => {
@@ -49,13 +58,18 @@ export function AdminAuditLogsPage() {
         setLogs(res.items)
         setTotalPages(res.meta.totalPages)
       })
+      .catch((err) => {
+        if (active) {
+          setLoadError(err instanceof ApiError ? err.message : t.admin.auditLogs.emptyDesc)
+        }
+      })
       .finally(() => {
         if (active) setLoading(false)
       })
     return () => {
       active = false
     }
-  }, [actionFilter, entityFilter, page, dbRevision])
+  }, [actionFilter, entityFilter, page, reloadKey, t.admin.auditLogs.emptyDesc])
 
   return (
     <div className="space-y-6 text-start">
@@ -95,6 +109,13 @@ export function AdminAuditLogsPage() {
 
       {loading ? (
         <TableSkeleton rows={6} />
+      ) : loadError ? (
+        <ErrorState
+          title={t.common.retry}
+          description={loadError}
+          retryLabel={t.common.retry}
+          onRetry={() => setReloadKey((k) => k + 1)}
+        />
       ) : logs.length === 0 ? (
         <EmptyState
           title={t.admin.dashboard.emptyActivity}

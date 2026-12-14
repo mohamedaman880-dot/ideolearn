@@ -589,6 +589,11 @@ export const en = {
       resetDemoBtn: 'Reset Demo Mock Data',
       resetDemoToast: 'Mock database restored to initial sample state.',
       saveSettingsBtn: 'Save Site Settings',
+      noticesHeading: 'Accuracy & Legal Notices',
+      accuracyNoticeEn: 'Accuracy Notice (EN)',
+      accuracyNoticeAr: 'Accuracy Notice (AR)',
+      legalNoticeEn: 'Legal Notice (EN)',
+      legalNoticeAr: 'Legal Notice (AR)',
     },
     auditLogs: {
       filterActionAria: 'Filter by action',
@@ -611,6 +616,7 @@ export const en = {
         UPDATE: 'UPDATE',
         DELETE: 'DELETE',
         LOGIN: 'LOGIN',
+        LOGOUT: 'LOGOUT',
       },
       entities: {
         university: 'University',

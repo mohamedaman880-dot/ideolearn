@@ -4,7 +4,7 @@ export type DegreeLevel = 'BACHELOR' | 'MASTER' | 'DIPLOMA' | 'FOUNDATION'
 
 export type FaqCategoryKey = 'admissions' | 'visas' | 'tuition' | 'universities'
 
-export type AuditAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'LOGIN'
+export type AuditAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'LOGIN' | 'LOGOUT'
 
 export type AuditEntityType =
   | 'university'
@@ -156,6 +156,7 @@ export type MediaFolder = 'universities' | 'programs' | 'services' | 'articles' 
 
 export interface MediaAsset {
   id: string
+  storageBucket?: string
   filename: string
   storagePath: string
   publicUrl: string
@@ -189,6 +190,7 @@ export interface PageSection {
   ctaLink: string
   imageUrl: string | null
   steps?: SectionStepItem[]
+  extraData?: Record<string, unknown>
   displayOrder: number
   status: PublishStatus
   updatedAt: string

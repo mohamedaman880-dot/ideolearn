@@ -1,13 +1,21 @@
 import type { ApiError } from '@/lib/api'
 import type {
   Article,
+  AuditAction,
+  AuditEntityType,
+  AuditLog,
   Faq,
   FaqCategoryKey,
+  MediaAsset,
+  MediaFolder,
+  PageSection,
   Program,
   ProgramWithUniversity,
   PublishStatus,
   ReferenceLink,
+  SectionStepItem,
   Service,
+  SiteSettings,
   University,
 } from '@/types/domain'
 
@@ -179,6 +187,78 @@ export interface BackendArticle {
   publishedAt?: string | null
   createdAt?: string
   updatedAt?: string
+}
+
+export interface BackendMediaAsset {
+  id: string
+  storageBucket: string
+  storagePath: string
+  publicUrl: string
+  mimeType: string
+  sizeBytes: number
+  altTextEn: string | null
+  altTextAr: string | null
+  createdAt: string
+}
+
+export interface BackendPageSection {
+  id: string
+  pageKey: string
+  sectionKey: string
+  titleEn: string | null
+  titleAr: string | null
+  subtitleEn: string | null
+  subtitleAr: string | null
+  bodyEn: string | null
+  bodyAr: string | null
+  imageUrl: string | null
+  extraData: unknown
+  displayOrder: number
+  status: PublishStatus
+  updatedAt: string
+}
+
+export interface BackendSiteSettings {
+  id: string
+  whatsappNumber: string | null
+  phoneNumber: string | null
+  email: string | null
+  addressEn: string | null
+  addressAr: string | null
+  socialLinks: unknown
+  accuracyNoticeEn: string
+  accuracyNoticeAr: string
+  legalNoticeEn: string | null
+  legalNoticeAr: string | null
+  faqsEnabled: boolean
+  articlesEnabled: boolean
+  updatedAt: string
+}
+
+export interface BackendAuditLog {
+  id: string
+  adminId?: string | null
+  action: string
+  entityType: string
+  entityId: string | null
+  details: unknown
+  createdAt: string
+  admin?: {
+    id: string
+    email: string
+  } | null
+}
+
+export interface BackendDashboardSummary {
+  counts: {
+    universities: { published: number; draft: number; total: number }
+    programs: { published: number; draft: number; total: number }
+    services: { published: number; draft: number; total: number }
+    articles: { published: number; draft: number; total: number }
+    faqs: { published: number; draft: number; total: number }
+    mediaAssets: number
+  }
+  recentActivity: BackendAuditLog[]
 }
 
 function toOptionalNumber(value: number | string | null | undefined): number | null {
@@ -499,6 +579,202 @@ export function toArticleApiPayload(
     coverImageUrl: input.coverImageUrl?.trim() || null,
     status: input.status,
     ...(input.publishedAt ? { publishedAt: input.publishedAt } : {}),
+  }
+}
+
+const VALID_MEDIA_FOLDERS: ReadonlySet<string> = new Set([
+  'universities',
+  'programs',
+  'services',
+  'articles',
+  'general',
+])
+
+const VALID_AUDIT_ACTIONS: ReadonlySet<string> = new Set([
+  'CREATE',
+  'UPDATE',
+  'DELETE',
+  'LOGIN',
+  'LOGOUT',
+])
+
+const VALID_AUDIT_ENTITIES: ReadonlySet<string> = new Set([
+  'university',
+  'program',
+  'service',
+  'article',
+  'faq',
+  'media',
+  'page_section',
+  'site_settings',
+  'auth',
+])
+
+export function mapMediaFromApi(raw: BackendMediaAsset): MediaAsset {
+  const parts = raw.storagePath.split('/').filter(Boolean)
+  const rawFolder = parts.length > 1 ? parts[0] : 'general'
+  const folder = (VALID_MEDIA_FOLDERS.has(rawFolder) ? rawFolder : 'general') as MediaFolder
+  const filename = parts[parts.length - 1] ?? raw.storagePath
+
+  return {
+    id: raw.id,
+    storageBucket: raw.storageBucket,
+    filename,
+    storagePath: raw.storagePath,
+    publicUrl: raw.publicUrl,
+    mimeType: raw.mimeType,
+    sizeBytes: raw.sizeBytes,
+    folder,
+    altTextEn: raw.altTextEn ?? '',
+    altTextAr: raw.altTextAr ?? '',
+    createdAt: raw.createdAt,
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {}
+}
+
+function asString(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+function normalizeSteps(rawSteps: unknown): SectionStepItem[] | undefined {
+  if (!Array.isArray(rawSteps)) return undefined
+  const steps = rawSteps
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    .map((item) => ({
+      titleEn: asString(item.titleEn),
+      titleAr: asString(item.titleAr),
+      descriptionEn: asString(item.descriptionEn),
+      descriptionAr: asString(item.descriptionAr),
+    }))
+  return steps.length > 0 ? steps : undefined
+}
+
+export function mapPageSectionFromApi(raw: BackendPageSection): PageSection {
+  const extra = asRecord(raw.extraData)
+  const pageKey = raw.pageKey === 'about' ? 'about' : 'home'
+  const sectionKey =
+    raw.sectionKey === 'home_steps' || raw.sectionKey === 'about_intro'
+      ? raw.sectionKey
+      : 'home_hero'
+
+  return {
+    id: raw.id,
+    pageKey,
+    sectionKey,
+    titleEn: raw.titleEn ?? '',
+    titleAr: raw.titleAr ?? '',
+    subtitleEn: raw.subtitleEn ?? '',
+    subtitleAr: raw.subtitleAr ?? '',
+    bodyEn: raw.bodyEn ?? '',
+    bodyAr: raw.bodyAr ?? '',
+    ctaLabelEn: asString(extra.ctaLabelEn),
+    ctaLabelAr: asString(extra.ctaLabelAr),
+    ctaLink: asString(extra.ctaLink),
+    imageUrl: raw.imageUrl ?? null,
+    steps: normalizeSteps(extra.steps),
+    extraData: extra,
+    displayOrder: raw.displayOrder ?? 0,
+    status: raw.status ?? 'PUBLISHED',
+    updatedAt: raw.updatedAt ?? '',
+  }
+}
+
+export function toPageSectionApiPayload(input: PageSection) {
+  const extraData: Record<string, unknown> = {
+    ...(input.extraData ?? {}),
+    ctaLabelEn: input.ctaLabelEn.trim(),
+    ctaLabelAr: input.ctaLabelAr.trim(),
+    ctaLink: input.ctaLink.trim(),
+    ...(input.steps ? { steps: input.steps } : {}),
+  }
+
+  return {
+    titleEn: input.titleEn.trim() || null,
+    titleAr: input.titleAr.trim() || null,
+    subtitleEn: input.subtitleEn.trim() || null,
+    subtitleAr: input.subtitleAr.trim() || null,
+    bodyEn: input.bodyEn.trim() || null,
+    bodyAr: input.bodyAr.trim() || null,
+    imageUrl: input.imageUrl?.trim() || null,
+    extraData,
+    displayOrder: Number(input.displayOrder) || 0,
+    status: input.status,
+  }
+}
+
+export function mapSiteSettingsFromApi(raw: BackendSiteSettings): SiteSettings {
+  const social = asRecord(raw.socialLinks)
+  return {
+    id: raw.id,
+    whatsappNumber: raw.whatsappNumber ?? '',
+    phoneNumber: raw.phoneNumber ?? '',
+    email: raw.email ?? '',
+    addressEn: raw.addressEn ?? '',
+    addressAr: raw.addressAr ?? '',
+    socialLinks: {
+      instagram: asString(social.instagram),
+      tiktok: asString(social.tiktok),
+      x: asString(social.x),
+      linkedin: asString(social.linkedin),
+      youtube: asString(social.youtube),
+    },
+    announcementEnabled: false,
+    announcementEn: '',
+    announcementAr: '',
+    announcementLink: '',
+    accuracyNoticeEn: raw.accuracyNoticeEn ?? '',
+    accuracyNoticeAr: raw.accuracyNoticeAr ?? '',
+    legalNoticeEn: raw.legalNoticeEn ?? '',
+    legalNoticeAr: raw.legalNoticeAr ?? '',
+    articlesEnabled: Boolean(raw.articlesEnabled),
+    faqsEnabled: Boolean(raw.faqsEnabled),
+    updatedAt: raw.updatedAt ?? '',
+  }
+}
+
+export function toSiteSettingsApiPayload(input: SiteSettings) {
+  return {
+    whatsappNumber: input.whatsappNumber.trim() || null,
+    phoneNumber: input.phoneNumber.trim() || null,
+    email: input.email.trim() || null,
+    addressEn: input.addressEn.trim() || null,
+    addressAr: input.addressAr.trim() || null,
+    socialLinks: {
+      instagram: input.socialLinks.instagram.trim(),
+      tiktok: input.socialLinks.tiktok.trim(),
+      x: input.socialLinks.x.trim(),
+      linkedin: input.socialLinks.linkedin.trim(),
+      youtube: input.socialLinks.youtube.trim(),
+    },
+    accuracyNoticeEn: input.accuracyNoticeEn.trim(),
+    accuracyNoticeAr: input.accuracyNoticeAr.trim(),
+    legalNoticeEn: input.legalNoticeEn.trim() || null,
+    legalNoticeAr: input.legalNoticeAr.trim() || null,
+    faqsEnabled: Boolean(input.faqsEnabled),
+    articlesEnabled: Boolean(input.articlesEnabled),
+  }
+}
+
+export function mapAuditLogFromApi(raw: BackendAuditLog): AuditLog {
+  const action = (VALID_AUDIT_ACTIONS.has(raw.action) ? raw.action : 'UPDATE') as AuditAction
+  const mappedEntity = raw.entityType === 'media_asset' ? 'media' : raw.entityType
+  const entityType = (
+    VALID_AUDIT_ENTITIES.has(mappedEntity) ? mappedEntity : 'auth'
+  ) as AuditEntityType
+
+  return {
+    id: raw.id,
+    adminEmail: raw.admin?.email ?? 'system',
+    action,
+    entityType,
+    entityId: raw.entityId ?? null,
+    details: asRecord(raw.details),
+    createdAt: raw.createdAt,
   }
 }
 

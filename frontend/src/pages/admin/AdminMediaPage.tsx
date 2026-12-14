@@ -7,20 +7,21 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { FileUpload, type SelectedUploadFile } from '@/components/ui/FileUpload'
 import { FieldWrapper, Input, Select } from '@/components/ui/FormControls'
 import { Modal } from '@/components/ui/Modal'
-import { CardGridSkeleton, EmptyState } from '@/components/ui/States'
-import { useCms } from '@/context/CmsContext'
+import { CardGridSkeleton, EmptyState, ErrorState } from '@/components/ui/States'
 import { useLanguage } from '@/context/LanguageContext'
 import { useToast } from '@/context/ToastContext'
+import { ApiError } from '@/lib/api'
 import { formatBytes } from '@/lib/utils'
 import { adminService } from '@/services/adminService'
 import type { MediaAsset, MediaFolder } from '@/types/domain'
 
 export function AdminMediaPage() {
-  const { dbRevision } = useCms()
   const { lang, t } = useLanguage()
   const { notify } = useToast()
 
+  const [reloadKey, setReloadKey] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [assets, setAssets] = useState<MediaAsset[]>([])
   const [selectedFile, setSelectedFile] = useState<SelectedUploadFile | null>(null)
   const [folder, setFolder] = useState<MediaFolder>('general')
@@ -35,10 +36,16 @@ export function AdminMediaPage() {
   useEffect(() => {
     let active = true
     setLoading(true)
+    setLoadError(null)
     adminService
       .listMedia()
       .then((list) => {
         if (active) setAssets(list)
+      })
+      .catch((err) => {
+        if (active) {
+          setLoadError(err instanceof ApiError ? err.message : t.admin.media.emptyDesc)
+        }
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -46,7 +53,7 @@ export function AdminMediaPage() {
     return () => {
       active = false
     }
-  }, [dbRevision])
+  }, [reloadKey, t.admin.media.emptyDesc])
 
   const handleUpload = async (e: FormEvent) => {
     e.preventDefault()
@@ -67,6 +74,9 @@ export function AdminMediaPage() {
       setAltTextEn('')
       setAltTextAr('')
       notify(t.admin.media.addedToast, 'success')
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : t.admin.common.errSaveFailed, 'error')
     } finally {
       setUploading(false)
     }
@@ -88,6 +98,9 @@ export function AdminMediaPage() {
       await adminService.deleteMedia(deleteTarget.id)
       notify(t.admin.common.deletedToast, 'success')
       setDeleteTarget(null)
+      setReloadKey((k) => k + 1)
+    } catch (err) {
+      notify(err instanceof ApiError ? err.message : t.admin.common.errDeleteFailed, 'error')
     } finally {
       setDeleting(false)
     }
@@ -147,6 +160,13 @@ export function AdminMediaPage() {
 
       {loading ? (
         <CardGridSkeleton count={4} />
+      ) : loadError ? (
+        <ErrorState
+          title={t.common.retry}
+          description={loadError}
+          retryLabel={t.common.retry}
+          onRetry={() => setReloadKey((k) => k + 1)}
+        />
       ) : assets.length === 0 ? (
         <EmptyState
           title={t.admin.media.emptyTitle}

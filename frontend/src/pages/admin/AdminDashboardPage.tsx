@@ -14,27 +14,34 @@ import { Link } from 'react-router-dom'
 import { AuditActionBadge } from '@/components/domain/AdminBadges'
 import { ButtonLink } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { EmptyState, TableSkeleton } from '@/components/ui/States'
+import { EmptyState, ErrorState, TableSkeleton } from '@/components/ui/States'
 import { Table } from '@/components/ui/Table'
-import { useCms } from '@/context/CmsContext'
 import { useLanguage } from '@/context/LanguageContext'
+import { ApiError } from '@/lib/api'
 import { formatDateDisplay } from '@/lib/utils'
 import { adminService } from '@/services/adminService'
 import type { DashboardSummary } from '@/types/services'
 
 export function AdminDashboardPage() {
-  const { dbRevision } = useCms()
   const { lang, t } = useLanguage()
+  const [reloadKey, setReloadKey] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
 
   useEffect(() => {
     let active = true
     setLoading(true)
+    setLoadError(null)
     adminService
       .getDashboardSummary()
       .then((res) => {
         if (active) setSummary(res)
+      })
+      .catch((err) => {
+        if (active) {
+          setLoadError(err instanceof ApiError ? err.message : t.admin.dashboard.title)
+        }
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -42,7 +49,7 @@ export function AdminDashboardPage() {
     return () => {
       active = false
     }
-  }, [dbRevision])
+  }, [reloadKey, t.admin.dashboard.title])
 
   const summaryCards = summary
     ? [
@@ -125,8 +132,15 @@ export function AdminDashboardPage() {
       </Card>
 
       {/* Summary Cards */}
-      {loading || !summary ? (
+      {loading ? (
         <TableSkeleton rows={3} />
+      ) : loadError || !summary ? (
+        <ErrorState
+          title={t.common.retry}
+          description={loadError ?? t.admin.dashboard.title}
+          retryLabel={t.common.retry}
+          onRetry={() => setReloadKey((k) => k + 1)}
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {summaryCards.map((item) => {

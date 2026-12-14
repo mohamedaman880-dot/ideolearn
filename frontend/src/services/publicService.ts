@@ -1,5 +1,4 @@
 import { api, ApiError } from '@/lib/api'
-import { getDb } from '@/services/mockDatabase'
 import {
   buildQueryString,
   mapArticleFromApi,
@@ -7,11 +6,15 @@ import {
   mapProgramFromApi,
   mapServiceFromApi,
   mapUniversityFromApi,
+  mapPageSectionFromApi,
+  mapSiteSettingsFromApi,
   type BackendArticle,
   type BackendFaq,
   type BackendProgram,
   type BackendService,
   type BackendUniversity,
+  type BackendPageSection,
+  type BackendSiteSettings,
 } from '@/services/catalogMappers'
 import type {
   Article,
@@ -210,14 +213,13 @@ export const publicService: PublicDataGateway = {
   },
 
   async listPageSections(): Promise<PageSection[]> {
-    const db = getDb()
-    return db.pageSections
-      .filter((s) => s.status === 'PUBLISHED')
-      .sort((a, b) => a.displayOrder - b.displayOrder)
+    const rawList = await api.get<BackendPageSection[]>('/public/page-sections')
+    return rawList.map(mapPageSectionFromApi)
   },
 
   async getSiteSettings(): Promise<SiteSettings> {
-    return getDb().siteSettings
+    const raw = await api.get<BackendSiteSettings>('/public/settings')
+    return mapSiteSettingsFromApi(raw)
   },
 }
 

@@ -8,6 +8,12 @@ import {
   mapServiceFromApi,
   mapArticleFromApi,
   mapFaqFromApi,
+  mapMediaFromApi,
+  mapPageSectionFromApi,
+  mapSiteSettingsFromApi,
+  mapAuditLogFromApi,
+  toPageSectionApiPayload,
+  toSiteSettingsApiPayload,
   toServiceApiPayload,
   toArticleApiPayload,
   toFaqApiPayload,
@@ -16,9 +22,12 @@ import {
   type BackendService,
   type BackendArticle,
   type BackendFaq,
-
+  type BackendMediaAsset,
+  type BackendPageSection,
+  type BackendSiteSettings,
+  type BackendAuditLog,
+  type BackendDashboardSummary,
 } from '@/services/catalogMappers'
-import { appendAuditLog, delayMock, getDb, persistDb } from '@/services/mockDatabase'
 import type {
   Article,
   AuditLog,
@@ -40,32 +49,12 @@ import type {
   PaginatedResult,
 } from '@/types/services'
 
-
-function makeId(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
-}
-
 export const adminService: AdminDataGateway = {
   async getDashboardSummary(): Promise<DashboardSummary> {
-    await delayMock(110)
-    const db = getDb()
-
-    const countStatus = <T extends { status: 'DRAFT' | 'PUBLISHED' }>(items: T[]) => {
-      const published = items.filter((i) => i.status === 'PUBLISHED').length
-      const draft = items.length - published
-      return { published, draft, total: items.length }
-    }
-
+    const raw = await api.get<BackendDashboardSummary>('/admin/dashboard')
     return {
-      counts: {
-        universities: countStatus(db.universities),
-        programs: countStatus(db.programs),
-        services: countStatus(db.services),
-        articles: countStatus(db.articles),
-        faqs: countStatus(db.faqs),
-        mediaAssets: db.mediaAssets.length,
-      },
-      recentActivity: db.auditLogs.slice(0, 8),
+      counts: raw.counts,
+      recentActivity: (raw.recentActivity ?? []).map(mapAuditLogFromApi),
     }
   },
 
@@ -180,10 +169,8 @@ export const adminService: AdminDataGateway = {
   },
 
   async listMedia(): Promise<MediaAsset[]> {
-    await delayMock(90)
-    return [...getDb().mediaAssets].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    )
+    const rawList = await api.get<BackendMediaAsset[]>('/admin/media?page=1&limit=100')
+    return rawList.map(mapMediaFromApi)
   },
 
   async uploadMedia(input: {
@@ -193,105 +180,84 @@ export const adminService: AdminDataGateway = {
     altTextAr: string
     dataUrl: string
   }): Promise<MediaAsset> {
-    await delayMock(200)
-    const db = getDb()
-    const cleanName = input.file.name.replace(/[^a-zA-Z0-9._-]/g, '-').toLowerCase()
-    const asset: MediaAsset = {
-      id: makeId('med'),
-      filename: cleanName,
-      storagePath: `${input.folder}/${Date.now()}-${cleanName}`,
-      publicUrl: input.dataUrl,
-      mimeType: input.file.type || 'image/png',
-      sizeBytes: input.file.size,
-      folder: input.folder,
-      altTextEn: input.altTextEn.trim() || cleanName,
-      altTextAr: input.altTextAr.trim() || cleanName,
-      createdAt: new Date().toISOString(),
+    const formData = new FormData()
+    formData.append('file', input.file)
+    formData.append('folder', input.folder)
+    if (input.altTextEn.trim()) {
+      formData.append('altTextEn', input.altTextEn.trim())
     }
-    persistDb({
-      ...db,
-      mediaAssets: [asset, ...db.mediaAssets],
-    })
-    appendAuditLog('CREATE', 'media', asset.id, {
-      filename: asset.filename,
-      folder: asset.folder,
-      sizeBytes: asset.sizeBytes,
-    })
-    return asset
+    if (input.altTextAr.trim()) {
+      formData.append('altTextAr', input.altTextAr.trim())
+    }
+    const raw = await api.upload<BackendMediaAsset>('/admin/media', formData)
+    return mapMediaFromApi(raw)
   },
 
   async deleteMedia(id: string): Promise<void> {
-    await delayMock(110)
-    const db = getDb()
-    const target = db.mediaAssets.find((m) => m.id === id)
-    if (!target) return
-    persistDb({
-      ...db,
-      mediaAssets: db.mediaAssets.filter((m) => m.id !== id),
-    })
-    appendAuditLog('DELETE', 'media', id, { filename: target.filename })
+    await api.delete(`/admin/media/${encodeURIComponent(id)}`)
   },
 
   async listPageSections(): Promise<PageSection[]> {
-    await delayMock(90)
-    return [...getDb().pageSections].sort((a, b) => a.displayOrder - b.displayOrder)
+    const rawList = await api.get<BackendPageSection[]>('/admin/page-sections')
+    return rawList.map(mapPageSectionFromApi)
   },
 
   async savePageSection(section: PageSection): Promise<PageSection> {
-    await delayMock(140)
-    const db = getDb()
-    const updated: PageSection = {
-      ...section,
-      updatedAt: new Date().toISOString(),
-    }
-    persistDb({
-      ...db,
-      pageSections: db.pageSections.map((s) => (s.id === section.id ? updated : s)),
-    })
-    appendAuditLog('UPDATE', 'page_section', updated.id, {
-      sectionKey: updated.sectionKey,
-      status: updated.status,
-    })
-    return updated
+    const payload = toPageSectionApiPayload(section)
+    const raw = await api.patch<BackendPageSection>(
+      `/admin/page-sections/${encodeURIComponent(section.id)}`,
+      payload
+    )
+    return mapPageSectionFromApi(raw)
   },
 
   async getSiteSettings(): Promise<SiteSettings> {
-    await delayMock(80)
-    return getDb().siteSettings
+    const raw = await api.get<BackendSiteSettings>('/admin/site-settings')
+    return mapSiteSettingsFromApi(raw)
   },
 
   async saveSiteSettings(settings: SiteSettings): Promise<SiteSettings> {
-    await delayMock(140)
-    const db = getDb()
-    const updated: SiteSettings = {
-      ...settings,
-      updatedAt: new Date().toISOString(),
-    }
-    persistDb({
-      ...db,
-      siteSettings: updated,
-    })
-    appendAuditLog('UPDATE', 'site_settings', 'default', {
-      articlesEnabled: updated.articlesEnabled,
-      faqsEnabled: updated.faqsEnabled,
-      announcementEnabled: updated.announcementEnabled,
-    })
-    return updated
+    const payload = toSiteSettingsApiPayload(settings)
+    const raw = await api.patch<BackendSiteSettings>('/admin/site-settings', payload)
+    return mapSiteSettingsFromApi(raw)
   },
 
   async listAuditLogs(query: AdminAuditQuery = {}): Promise<PaginatedResult<AuditLog>> {
-    await delayMock(90)
-    let items = [...getDb().auditLogs]
+    const page = Math.max(1, query.page ?? 1)
+    const limit = Math.max(1, query.limit ?? 10)
+    const hasFilter =
+      (query.action && query.action !== 'ALL') ||
+      (query.entityType && query.entityType !== 'ALL')
+
+    if (!hasFilter) {
+      const qs = buildQueryString({ page, limit })
+      const res = await api.request<BackendAuditLog[]>(`/admin/audit-logs${qs}`)
+      const items = res.data.map(mapAuditLogFromApi)
+      const meta = res.meta ?? {
+        page,
+        limit,
+        total: items.length,
+        totalPages: Math.max(1, Math.ceil(items.length / limit)),
+      }
+      return {
+        items,
+        meta: {
+          page: meta.page,
+          limit: meta.limit,
+          total: meta.total,
+          totalPages: Math.max(1, meta.totalPages),
+        },
+      }
+    }
+
+    const rawList = await api.get<BackendAuditLog[]>('/admin/audit-logs?page=1&limit=100')
+    let items = rawList.map(mapAuditLogFromApi)
     if (query.action && query.action !== 'ALL') {
       items = items.filter((l) => l.action === query.action)
     }
     if (query.entityType && query.entityType !== 'ALL') {
       items = items.filter((l) => l.entityType === query.entityType)
     }
-    items.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-
-    const page = Math.max(1, query.page ?? 1)
-    const limit = Math.max(1, query.limit ?? 10)
     const total = items.length
     const totalPages = Math.max(1, Math.ceil(total / limit))
     const start = (page - 1) * limit
