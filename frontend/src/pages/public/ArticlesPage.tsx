@@ -67,7 +67,7 @@ export function ArticlesPage() {
     return () => {
       active = false
     }
-  }, [query, category, page,reloadKey,siteSettings.articlesEnabled])
+  }, [query, category, page, reloadKey, siteSettings.articlesEnabled, t.articles.emptyDesc])
 
   if (!siteSettings.articlesEnabled) {
     return (
