@@ -1,6 +1,5 @@
 import { Save } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { FieldWrapper, Input, SwitchToggle, Textarea } from '@/components/ui/FormControls'
@@ -89,8 +88,6 @@ export function AdminSettingsPage() {
 
   return (
     <form onSubmit={handleSave} className="space-y-6 text-start">
-      <Alert tone="info">{t.admin.settings.placeholderAlert}</Alert>
-
       <Card className="p-5 sm:p-6">
         <h2 className="mb-4 text-lg font-bold text-[var(--text-primary)]">
           {t.admin.settings.contactHeading}
