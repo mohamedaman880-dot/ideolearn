@@ -20,11 +20,11 @@ const CmsContext = createContext<CmsContextValue | null>(null)
 
 const DEFAULT_SITE_SETTINGS: SiteSettings = {
   id: 'default',
-  whatsappNumber: '',
-  phoneNumber: '',
+  whatsappNumber: '+250798662460',
+  phoneNumber: '+250798662460',
   email: '',
-  addressEn: '',
-  addressAr: '',
+  addressEn: 'Kigali, Rwanda',
+  addressAr: 'كيغالي، رواندا',
   socialLinks: {
     instagram: '',
     tiktok: '',

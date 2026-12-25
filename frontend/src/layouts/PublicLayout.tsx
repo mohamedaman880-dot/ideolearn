@@ -1,6 +1,5 @@
 import {
   ArrowUpRight,
-  Globe,
   Megaphone,
   Menu,
   Moon,
@@ -16,11 +15,11 @@ import { WhatsAppButton } from '@/components/ui/WhatsAppButton'
 import { useCms } from '@/context/CmsContext'
 import { useLanguage } from '@/context/LanguageContext'
 import { useTheme } from '@/context/ThemeContext'
-import { cn } from '@/lib/utils'
+import { buildWhatsAppUrl, cn } from '@/lib/utils'
 
 export function PublicLayout() {
   const { siteSettings } = useCms()
-  const { lang, toggleLang, pick, t } = useLanguage()
+  const { pick, t } = useLanguage()
   const { theme, toggleTheme } = useTheme()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const location = useLocation()
@@ -56,6 +55,11 @@ export function PublicLayout() {
   ].filter((item) => Boolean(item.url?.trim()))
 
   const announcementText = pick(siteSettings.announcementEn, siteSettings.announcementAr)
+  const whatsappDisplay = siteSettings.whatsappNumber.trim() || '+250798662460'
+  const whatsappHref = buildWhatsAppUrl(
+    whatsappDisplay,
+    'مرحباً ايديو ليرن، اطلعت على البرامج وشروط القبول في الموقع وأرغب في بدء إجراءات القبول في رواندا.'
+  )
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
@@ -120,16 +124,6 @@ export function PublicLayout() {
           </nav>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleLang}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] cursor-pointer"
-              aria-label={lang === 'en' ? 'Switch language to Arabic' : 'تبديل اللغة إلى الإنجليزية'}
-            >
-              <Globe className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-              <span>{t.nav.switchLanguage}</span>
-            </button>
-
             <button
               type="button"
               onClick={toggleTheme}
@@ -205,10 +199,7 @@ export function PublicLayout() {
                 <BrandLogo size="md" inverted />
               </Link>
               <p className="max-w-sm text-sm leading-relaxed text-[#D1CDE6]">
-                {pick(
-                  'Bilingual educational consultancy directory helping prospective students understand universities, degree programs, and arrival steps in Rwanda.',
-                  'منصة ودليل استشارات تعليمية ثنائي اللغة يساعد الطلاب على فهم الجامعات والبرامج الدراسية وخطوات الوصول إلى رواندا.'
-                )}
+                ايديو ليرن منصة استشارات تعليمية ودليل للدراسة الجامعية في رواندا.
               </p>
               <WhatsAppButton size="sm" variant="accent" />
             </div>
@@ -246,14 +237,6 @@ export function PublicLayout() {
                   </Link>
                 </li>
                 <li>
-                  <Link
-                    to="/programs?degree=MASTER"
-                    className="transition-colors hover:text-white hover:underline"
-                  >
-                    {t.footer.openMasterPrograms}
-                  </Link>
-                </li>
-                <li>
                   <Link to="/services" className="transition-colors hover:text-white hover:underline">
                     {t.footer.openServices}
                   </Link>
@@ -263,23 +246,24 @@ export function PublicLayout() {
 
             <div className="space-y-3 text-start lg:col-span-3">
               <h2 className="text-sm font-bold text-[#FFC301]">{t.footer.contactTitle}</h2>
-              <dl className="space-y-2 text-sm text-[#D1CDE6]">
+              <dl className="space-y-3 text-sm text-[#D1CDE6]">
                 <div>
-                  <dt className="text-xs text-[#A5A0C4]">{t.footer.phoneLabel}</dt>
-                  <dd dir="ltr" className="font-medium text-white text-start">
-                    {siteSettings.phoneNumber || t.common.notSpecified}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-[#A5A0C4]">{t.footer.emailLabel}</dt>
-                  <dd dir="ltr" className="break-all font-medium text-white text-start">
-                    {siteSettings.email || t.common.notSpecified}
+                  <dt className="text-xs text-[#A5A0C4]">واتساب</dt>
+                  <dd className="mt-0.5 font-medium text-white">
+                    <a
+                      href={whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block transition-colors hover:text-[#FFC301] hover:underline"
+                    >
+                      <span dir="ltr">{whatsappDisplay}</span>
+                    </a>
                   </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-[#A5A0C4]">{t.footer.addressLabel}</dt>
-                  <dd className="font-medium text-white">
-                    {pick(siteSettings.addressEn, siteSettings.addressAr) || t.common.notSpecified}
+                  <dd className="mt-0.5 font-medium text-white">
+                    {pick(siteSettings.addressEn, siteSettings.addressAr) || 'كيغالي، رواندا'}
                   </dd>
                 </div>
               </dl>
@@ -302,12 +286,7 @@ export function PublicLayout() {
             </div>
           </div>
 
-          <div className="mt-10 rounded-xl border border-white/15 bg-[#171433]/80 p-4 text-start text-xs leading-relaxed text-[#C9C5E0]">
-            <p className="font-semibold text-[#FFC301]">{t.footer.disclaimerTitle}</p>
-            <p className="mt-1">{pick(siteSettings.accuracyNoticeEn, siteSettings.accuracyNoticeAr)}</p>
-          </div>
-
-          <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-white/15 pt-6 text-xs text-[#B5B0D4]">
+          <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-white/15 pt-6 text-xs text-[#B5B0D4]">
             <p>
               © {new Date().getFullYear()} {t.brand.copyright}
             </p>

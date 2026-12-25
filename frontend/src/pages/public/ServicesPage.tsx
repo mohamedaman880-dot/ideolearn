@@ -1,6 +1,5 @@
 import { CheckCircle2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Alert } from '@/components/ui/Alert'
 import { Card } from '@/components/ui/Card'
 import { CardGridSkeleton, EmptyState } from '@/components/ui/States'
 import { WhatsAppButton } from '@/components/ui/WhatsAppButton'
@@ -44,10 +43,6 @@ export function ServicesPage() {
           {t.services.pageIntro}
         </p>
       </div>
-
-      <Alert tone="info" className="mt-6">
-        {t.services.notice}
-      </Alert>
 
       <div className="mt-8">
         {loading ? (

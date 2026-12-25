@@ -12,7 +12,7 @@ export const ar = {
     services: 'الخدمات',
     articles: 'المقالات',
     faqs: 'الأسئلة الشائعة',
-    whatsappCta: 'استشارة عبر واتساب',
+    whatsappCta: 'ابدأ عبر واتساب',
     adminPortal: 'لوحة الإدارة',
     openMenu: 'فتح قائمة التنقل',
     closeMenu: 'إغلاق قائمة التنقل',
@@ -21,7 +21,6 @@ export const ar = {
     adminNavLabel: 'قائمة الإدارة',
     paginationLabel: 'ترقيم الصفحات',
     breadcrumbLabel: 'مسار التنقل',
-    switchLanguage: 'English',
     switchToLight: 'التبديل إلى الوضع الفاتح',
     switchToDark: 'التبديل إلى الوضع الداكن',
     skipToContent: 'الانتقال إلى المحتوى الرئيسي',
@@ -74,7 +73,7 @@ export const ar = {
     searchPlaceholder: 'ابحث عن جامعة، برنامج بكالوريوس، أو تخصص...',
     searchButton: 'بحث',
     exploreUniversities: 'استكشف الجامعات',
-    whatsappConsult: 'استشارة عبر واتساب',
+    whatsappConsult: 'ابدأ القبول عبر واتساب',
     quickFinderTitle: 'وصول سريع للدليل',
     quickFinderDesc: 'صفِّ الجامعات والبرامج المدرجة حسب المدينة أو المجال الأكاديمي.',
     heroImageAlt: 'حرم جامعي حديث في كيغالي، رواندا',
@@ -91,7 +90,7 @@ export const ar = {
     fieldsSubtitle: 'اختر مجالاً دراسياً لاستعراض البرامج المطابقة في رواندا.',
     howItWorksTitle: 'كيف تساعدك ايديو ليرن',
     howItWorksSubtitle:
-      'مسار استشاري واضح من أربع خطوات من الاكتشاف الأولي حتى الوصول إلى الحرم الجامعي.',
+      'خطوات واضحة من البحث عن التخصص وقراءة متطلبات القبول حتى بدء إجراءات القبول والوصول إلى الحرم الجامعي.',
     studentSupportTitle: 'خدمات دعم الطلاب',
     studentSupportSubtitle: 'إرشاد مخصص للطلاب السودانيين والدوليين المستعدين للدراسة في رواندا.',
     viewAllServices: 'استعرض جميع الخدمات',
@@ -102,10 +101,10 @@ export const ar = {
     faqsTitle: 'الأسئلة الشائعة',
     faqsSubtitle: 'إجابات واضحة حول شروط القبول وتصاريح الطلاب والرسوم والبرامج.',
     viewAllFaqs: 'عرض كافة الأسئلة الشائعة',
-    finalCtaTitle: 'هل أنت مستعد لمناقشة خياراتك الدراسية في رواندا؟',
+    finalCtaTitle: 'هل أنت مستعد لبدء إجراءات قبولك في رواندا؟',
     finalCtaSubtitle:
-      'تواصل مباشرة مع مستشار ايديو ليرن عبر واتساب لتوضيح متطلبات البرامج ومواعيد التقديم وخطوات الوصول.',
-    finalCtaButton: 'ابدأ استشارة عبر واتساب',
+      'ابحث عن البرنامج الذي تريده، واقرأ متطلبات القبول الخاصة به، وعندما تقرر ما يناسبك تواصل مع مستشار ايديو ليرن ليبدأ لك إجراءات القبول.',
+    finalCtaButton: 'ابدأ إجراءات القبول عبر واتساب',
   },
   fields: {
     business: {
@@ -151,7 +150,7 @@ export const ar = {
     facultiesSection: 'الكليات والمجالات الأكاديمية',
     campusGallery: 'معرض الحرم الجامعي',
     generalAdmission: 'إرشادات القبول العامة',
-    inquireUniversity: 'استفسر عن هذه الجامعة عبر واتساب',
+    inquireUniversity: 'ابدأ التقديم لهذه الجامعة عبر واتساب',
     noGallery: 'لا تتوفر صور لمعرض الحرم الجامعي حالياً.',
     noPrograms: 'لا توجد برامج منشورة مدرجة لهذه الجامعة حالياً.',
     programCount: '{count} برنامج',
@@ -201,7 +200,7 @@ export const ar = {
     requiredDocuments: 'المستندات المطلوبة',
     additionalInfo: 'معلومات إضافية',
     applicationWindow: 'فترة التقديم',
-    askProgramWhatsApp: 'اسأل عن هذا البرنامج عبر واتساب',
+    askProgramWhatsApp: 'ابدأ التقديم لهذا البرنامج عبر واتساب',
     copyProgramLink: 'نسخ رابط البرنامج',
     notFoundTitle: 'البرنامج غير موجود',
     notFoundDesc: 'تعذر العثور على البرنامج المطلوب أو أنه ما زال في حالة مسودة.',
@@ -221,7 +220,8 @@ export const ar = {
     inquireService: 'استفسر عبر واتساب',
     whatIncludes: 'نطاق الإرشاد',
     emptyTitle: 'لا توجد خدمات منشورة حالياً',
-    emptyDesc: 'يرجى التواصل معنا مباشرة عبر واتساب للحصول على الإرشاد.',
+    emptyDesc:
+      'تصفح الجامعات والبرامج لمعرفة الرسوم وشروط القبول، وعندما تقرر ما تريد تواصل معنا عبر واتساب لبدء إجراءات القبول.',
   },
   articles: {
     pageTitle: 'المقالات وأدلة الدراسة',
@@ -232,8 +232,9 @@ export const ar = {
     publishedOn: 'تاريخ النشر',
     shareWhatsApp: 'مشاركة عبر واتساب',
     relatedArticles: 'أدلة ذات صلة',
-    contactBoxTitle: 'هل لديك أسئلة حول الدراسة في رواندا؟',
-    contactBoxDesc: 'تواصل مباشرة مع مستشار ايديو ليرن عبر واتساب للحصول على إرشاد مخصص.',
+    contactBoxTitle: 'هل حددت البرنامج الذي يناسبك؟',
+    contactBoxDesc:
+      'ابحث عن البرنامج الذي تريده، واقرأ متطلبات القبول الخاصة به، وعندما تقرر تواصل مع مستشار ايديو ليرن عبر واتساب ليبدأ لك إجراءات القبول.',
     emptyTitle: 'لم يتم العثور على مقالات',
     emptyDesc: 'جرّب اختيار تصنيف آخر أو مسح عبارة البحث.',
     disabledTitle: 'قسم المقالات غير متاح حالياً',
@@ -254,8 +255,9 @@ export const ar = {
     },
     emptyTitle: 'لا توجد أسئلة مطابقة',
     emptyDesc: 'جرّب كلمة بحث مختلفة أو تصفح تصنيفاً آخر.',
-    stillQuestionsTitle: 'هل لا يزال لديك سؤال محدد؟',
-    stillQuestionsDesc: 'يمكن لفريقنا الاستشاري توضيح التفاصيل الخاصة بكل جامعة عبر واتساب.',
+    stillQuestionsTitle: 'هل أنت مستعد لبدء إجراءات قبولك؟',
+    stillQuestionsDesc:
+      'ابحث عن البرنامج الذي تريده واقرأ متطلبات القبول والرسوم في صفحة البرنامج، وعندما تقرر تواصل مع مستشار ايديو ليرن عبر واتساب ليبدأ لك إجراءات القبول.',
     disabledTitle: 'قسم الأسئلة الشائعة غير متاح حالياً',
     disabledDesc: 'تم تعطيل قسم الأسئلة الشائعة من إعدادات الموقع.',
   },
@@ -263,7 +265,7 @@ export const ar = {
     navigation: 'التنقل',
     explore: 'الدليل الأكاديمي',
     contactTitle: 'التواصل والقنوات',
-    whatsappLabel: 'استشارة واتساب',
+    whatsappLabel: 'ابدأ القبول عبر واتساب',
     phoneLabel: 'الهاتف',
     emailLabel: 'البريد الإلكتروني',
     addressLabel: 'العنوان',
@@ -623,3 +625,5 @@ export const ar = {
     },
   },
 } as const
+
+export type TranslationDictionary = typeof ar

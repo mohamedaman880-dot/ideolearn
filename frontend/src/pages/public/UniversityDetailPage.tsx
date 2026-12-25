@@ -1,7 +1,6 @@
 import { ArrowRight, ExternalLink, GraduationCap, MapPin } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Alert } from '@/components/ui/Alert'
 import { Badge } from '@/components/ui/Badge'
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs'
 import { ButtonLink } from '@/components/ui/Button'
@@ -9,7 +8,6 @@ import { Card, Panel } from '@/components/ui/Card'
 import { ImageGallery } from '@/components/ui/ImageGallery'
 import { EmptyState, Skeleton } from '@/components/ui/States'
 import { WhatsAppButton } from '@/components/ui/WhatsAppButton'
-import { useCms } from '@/context/CmsContext'
 import { useLanguage } from '@/context/LanguageContext'
 import { formatCurrency, localizeCity, localizeCountry } from '@/lib/utils'
 import { publicService } from '@/services/publicService'
@@ -17,7 +15,6 @@ import type { Program, University } from '@/types/domain'
 
 export function UniversityDetailPage() {
   const { slug } = useParams<{ slug: string }>()
-  const { siteSettings } = useCms()
   const { lang, pick, t } = useLanguage()
 
   const [loading, setLoading] = useState(true)
@@ -144,8 +141,8 @@ export function UniversityDetailPage() {
                 label={t.universities.inquireUniversity}
                 message={
                   lang === 'ar'
-                    ? `مرحباً ايديو ليرن، أرغب في الاستفسار عن الدراسة في ${university.nameAr}.`
-                    : `Hello IdeoLearn, I would like to inquire about studying at ${university.nameEn}.`
+                    ? `مرحباً ايديو ليرن، اطلعت على برامج ${university.nameAr} وشروطها وأرغب في بدء إجراءات القبول.`
+                    : `Hello IdeoLearn, I reviewed the programs and requirements at ${university.nameEn} and would like to start the admission process.`
                 }
               />
             </div>
@@ -270,7 +267,7 @@ export function UniversityDetailPage() {
             <h2 className="text-lg font-bold text-[var(--text-primary)]">
               {t.universities.generalAdmission}
             </h2>
-            <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+            <p className="whitespace-pre-line text-sm leading-relaxed text-[var(--text-secondary)]">
               {generalAdmission || t.common.notSpecified}
             </p>
 
@@ -304,16 +301,12 @@ export function UniversityDetailPage() {
                 label={t.universities.inquireUniversity}
                 message={
                   lang === 'ar'
-                    ? `مرحباً ايديو ليرن، أرغب في الاستفسار عن القبول في ${university.nameAr}.`
-                    : `Hello IdeoLearn, I would like admission guidance for ${university.nameEn}.`
+                    ? `مرحباً ايديو ليرن، اطلعت على برامج ${university.nameAr} وشروطها وأرغب في بدء إجراءات القبول.`
+                    : `Hello IdeoLearn, I reviewed the programs and requirements at ${university.nameEn} and would like to start the admission process.`
                 }
                 className="w-full"
               />
             </div>
-
-            <Alert tone="info">
-              {pick(siteSettings.accuracyNoticeEn, siteSettings.accuracyNoticeAr)}
-            </Alert>
           </Panel>
         </div>
       </div>

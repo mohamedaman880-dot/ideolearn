@@ -39,6 +39,7 @@ export async function listPublicUniversities(query: ListPublicUniversitiesQuery)
       city: true,
       country: true,
       logoUrl: true,
+      galleryUrls: true,
       facultiesEn: true,
       facultiesAr: true,
       isFeatured: true,

@@ -63,12 +63,10 @@
   --focus-ring: #211d43;
   --focus-ring-gold: #ffc301;
 
-  /* Typography Families */
-  --font-en-body: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-en-heading: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  /* Typography Family (Arabic) */
   --font-ar: 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
-  --font-sans: var(--font-en-body);
-  --font-heading: var(--font-en-heading);
+  --font-sans: var(--font-ar);
+  --font-heading: var(--font-ar);
 
   /* Radii */
   --radius-sm: 4px;
@@ -144,14 +142,4 @@
   --shadow-sm: 0 2px 8px rgba(5, 4, 15, 0.45);
   --shadow-md: 0 12px 30px -6px rgba(4, 3, 12, 0.55);
   --shadow-lg: 0 24px 48px -12px rgba(3, 2, 10, 0.7);
-}
-
-html[lang='ar'] {
-  --font-sans: var(--font-ar);
-  --font-heading: var(--font-ar);
-}
-
-html[lang='en'] {
-  --font-sans: var(--font-en-body);
-  --font-heading: var(--font-en-heading);
 }

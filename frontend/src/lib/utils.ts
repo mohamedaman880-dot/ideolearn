@@ -116,7 +116,7 @@ export function localizeFaculty(faculty: string, lang: 'en' | 'ar'): string {
 
 export function buildWhatsAppUrl(phone: string | null | undefined, message: string): string {
   const cleaned = (phone ?? '').replace(/[^\d]/g, '')
-  const target = cleaned.length >= 7 ? cleaned : '250780000000'
+  const target = cleaned.length >= 7 ? cleaned : '250798662460'
   return `https://wa.me/${target}?text=${encodeURIComponent(message)}`
 }
 

@@ -1,4 +1,4 @@
-import { ArrowLeft, Eye, EyeOff, Globe, Loader2, Lock, Moon, Sun } from 'lucide-react'
+import { ArrowLeft, Eye, EyeOff, Loader2, Lock, Moon, Sun } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Alert } from '@/components/ui/Alert'
@@ -16,7 +16,7 @@ const EMAIL_PATTERN = /^\S+@\S+\.\S+$/
 
 export function AdminLoginPage() {
   const { admin, isLoading: authLoading, login } = useAuth()
-  const { toggleLang, t } = useLanguage()
+  const { t } = useLanguage()
   const { theme, toggleTheme } = useTheme()
   const navigate = useNavigate()
   const location = useLocation()
@@ -94,14 +94,6 @@ export function AdminLoginPage() {
             <span>{t.admin.login.backToPublic}</span>
           </Link>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleLang}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-xs font-semibold cursor-pointer"
-            >
-              <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t.nav.switchLanguage}</span>
-            </button>
             <button
               type="button"
               onClick={toggleTheme}

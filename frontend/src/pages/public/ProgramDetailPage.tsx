@@ -301,8 +301,8 @@ export function ProgramDetailPage() {
                 label={t.programs.askProgramWhatsApp}
                 message={
                   lang === 'ar'
-                    ? `مرحباً ايديو ليرن، أرغب في الاستفسار عن برنامج "${program.nameAr}" في "${program.university.nameAr}".`
-                    : `Hello IdeoLearn, I would like to ask about "${program.nameEn}" at "${program.university.nameEn}".`
+                    ? `مرحباً ايديو ليرن، قرأت متطلبات برنامج "${program.nameAr}" في "${program.university.nameAr}" وأرغب في بدء إجراءات القبول.`
+                    : `Hello IdeoLearn, I read the requirements for "${program.nameEn}" at "${program.university.nameEn}" and would like to start the admission process.`
                 }
                 className="w-full"
               />
@@ -316,9 +316,11 @@ export function ProgramDetailPage() {
               </Button>
             </div>
 
-            <Alert tone="info">
-              {pick(siteSettings.accuracyNoticeEn, siteSettings.accuracyNoticeAr)}
-            </Alert>
+            {pick(siteSettings.accuracyNoticeEn, siteSettings.accuracyNoticeAr).trim() ? (
+              <Alert tone="info">
+                {pick(siteSettings.accuracyNoticeEn, siteSettings.accuracyNoticeAr)}
+              </Alert>
+            ) : null}
           </Panel>
         </div>
       </div>

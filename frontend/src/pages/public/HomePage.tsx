@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import kigaliHeroBg from '@/assets/kigali-aerial-hero.jpg'
 import { ArticleCard } from '@/components/domain/ArticleCard'
 import { ProgramCard } from '@/components/domain/ProgramCard'
 import { FeaturedUniversitySpotlight, UniversityCard } from '@/components/domain/UniversityCard'
@@ -131,16 +132,35 @@ export function HomePage() {
 
   return (
     <div>
-      {/* Hero Section — Editorial Split */}
-      <section className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-        <div className="container-page py-10 sm:py-14 lg:py-16">
+      {/* Hero Section — Aerial Kigali Backdrop */}
+      <section className="relative overflow-hidden border-b border-[var(--border-subtle)] bg-[#161332]">
+        <img
+          src={kigaliHeroBg}
+          alt={t.home.heroImageAlt}
+          fetchPriority="high"
+          decoding="async"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[center_32%]"
+        />
+        <div
+          className="pointer-events-none absolute inset-0 bg-[#161332]/52"
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#161332]/72 via-[#211D43]/40 to-[#161332]/80"
+          aria-hidden="true"
+        />
+
+        <div className="container-page relative z-10 py-12 sm:py-16 lg:py-20">
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
             <div className="text-start lg:col-span-7">
-              <Badge tone="info" className="mb-4">
+              <Badge
+                tone="gold"
+                className="mb-4 border border-[#FFC301]/40 bg-[#FFC301]/20 text-[#FFD95C]"
+              >
                 {t.common.sampleNoticeBadge}
               </Badge>
 
-              <h1 className="font-display text-3xl font-extrabold tracking-tight text-[var(--text-primary)] sm:text-4xl lg:text-[3rem] lg:leading-[1.1]">
+              <h1 className="font-display text-3xl font-extrabold tracking-tight text-white drop-shadow-xs sm:text-4xl lg:text-[3rem] lg:leading-[1.15]">
                 {heroSection
                   ? pick(heroSection.titleEn, heroSection.titleAr)
                   : pick(
@@ -149,16 +169,16 @@ export function HomePage() {
                     )}
               </h1>
 
-              <p className="mt-4 max-w-2xl text-base leading-relaxed text-[var(--text-secondary)] sm:text-lg">
-                {heroSection
-                  ? pick(heroSection.subtitleEn, heroSection.subtitleAr)
-                  : ''}
-              </p>
+              {heroSection && pick(heroSection.subtitleEn, heroSection.subtitleAr) ? (
+                <p className="mt-4 max-w-2xl text-base leading-relaxed text-[#E7E4F5] sm:text-lg">
+                  {pick(heroSection.subtitleEn, heroSection.subtitleAr)}
+                </p>
+              ) : null}
 
               {/* Search Bar */}
               <form
                 onSubmit={handleHeroSearch}
-                className="mt-7 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2 shadow-sm"
+                className="mt-7 rounded-2xl border border-white/30 bg-white/95 p-2 shadow-lg backdrop-blur-sm dark:border-[var(--border-default)] dark:bg-[var(--bg-surface)]/95"
               >
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <div className="flex items-center gap-1 rounded-xl bg-[var(--bg-subtle)] p-1">
@@ -230,7 +250,7 @@ export function HomePage() {
             </div>
 
             <div className="lg:col-span-5">
-              <div className="overflow-hidden rounded-2xl border border-[var(--border-default)] bg-[var(--bg-subtle)] shadow-md">
+              <div className="overflow-hidden rounded-2xl border border-white/30 bg-white/95 shadow-xl backdrop-blur-sm dark:border-[var(--border-default)] dark:bg-[var(--bg-surface)]/95">
                 {heroSection?.imageUrl ? (
                   <img
                     src={heroSection.imageUrl}
@@ -238,7 +258,11 @@ export function HomePage() {
                     className="aspect-[4/3] w-full object-cover"
                   />
                 ) : null}
-                <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-start">
+                <div
+                  className={`p-5 text-start ${
+                    heroSection?.imageUrl ? 'border-t border-[var(--border-subtle)]' : ''
+                  }`}
+                >
                   <p className="font-display text-sm font-bold text-[var(--text-primary)]">
                     {t.home.quickFinderTitle}
                   </p>
@@ -578,9 +602,11 @@ export function HomePage() {
 
       {/* Final Contact CTA + Informational Alert */}
       <section className="container-page pt-4">
-        <Alert tone="info" className="mb-8">
-          {pick(siteSettings.legalNoticeEn, siteSettings.legalNoticeAr)}
-        </Alert>
+        {pick(siteSettings.legalNoticeEn, siteSettings.legalNoticeAr).trim() ? (
+          <Alert tone="info" className="mb-8">
+            {pick(siteSettings.legalNoticeEn, siteSettings.legalNoticeAr)}
+          </Alert>
+        ) : null}
 
         <div className="overflow-hidden rounded-2xl bg-[#211D43] px-6 py-10 text-white shadow-md sm:px-10 sm:py-12">
           <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:items-center">

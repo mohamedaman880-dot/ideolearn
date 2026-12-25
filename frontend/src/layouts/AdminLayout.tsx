@@ -4,7 +4,6 @@ import {
   Building2,
   ExternalLink,
   FileText,
-  Globe,
   HelpCircle,
   Image as ImageIcon,
   Layers,
@@ -34,7 +33,7 @@ import { cn } from '@/lib/utils'
 
 export function AdminLayout() {
   const { admin, isAuthenticated, isLoading, logout, refreshSession } = useAuth()
-  const { lang, toggleLang, t } = useLanguage()
+  const { t } = useLanguage()
   const { theme, toggleTheme } = useTheme()
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(false)
@@ -216,16 +215,6 @@ export function AdminLayout() {
               <UserCheck className="h-3.5 w-3.5 text-[var(--brand-navy)] dark:text-[var(--brand-gold)]" aria-hidden="true" />
               <span className="font-semibold text-[var(--text-primary)]">{t.admin.topbar.adminRole}</span>
             </div>
-
-            <button
-              type="button"
-              onClick={toggleLang}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-default)] px-2.5 text-xs font-semibold hover:bg-[var(--bg-subtle)] cursor-pointer"
-              aria-label={lang === 'en' ? 'Switch to Arabic' : 'التبديل إلى الإنجليزية'}
-            >
-              <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t.nav.switchLanguage}</span>
-            </button>
 
             <button
               type="button"

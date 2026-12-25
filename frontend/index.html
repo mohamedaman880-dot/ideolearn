@@ -9,11 +9,11 @@
       name="description"
       content="ايديو ليرن — استشارات تعليمية ودليل الجامعات والبرامج الأكاديمية وخدمات دعم الطلاب في رواندا."
     />
-    <title>ايديو ليرن — دليلك للدراسة الجامعية في رواندا | IdeoLearn</title>
+    <title>ايديو ليرن — دليلك للدراسة الجامعية في رواندا</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <script>
@@ -24,12 +24,8 @@
             theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
           }
           document.documentElement.setAttribute('data-theme', theme);
-          var lang = localStorage.getItem('ideolearn.lang');
-          if (lang !== 'en' && lang !== 'ar') {
-            lang = 'ar';
-          }
-          document.documentElement.lang = lang;
-          document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+          document.documentElement.lang = 'ar';
+          document.documentElement.dir = 'rtl';
         } catch (e) {}
       })();
     </script>

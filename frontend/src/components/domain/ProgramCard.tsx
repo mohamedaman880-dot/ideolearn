@@ -69,23 +69,41 @@ export function ProgramCard({ program }: ProgramCardProps) {
           </p>
         ) : null}
 
-        <dl className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-[var(--bg-subtle)]/70 p-3 text-xs sm:grid-cols-3">
-          <div>
-            <dt className="text-[var(--text-muted)]">{t.programs.annualTuition}</dt>
-            <dd dir="ltr" className="font-numeric mt-0.5 text-sm font-bold text-[var(--text-primary)] text-start">
-              {tuitionText}
+        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg bg-[var(--bg-subtle)]/70 p-3.5 text-xs sm:grid-cols-3">
+          <div className="min-w-0">
+            <dt className="text-xs font-medium leading-4 text-[var(--text-muted)]">
+              {t.programs.annualTuition}
+            </dt>
+            <dd className="mt-1 text-sm font-bold leading-5 text-[var(--text-primary)]">
+              {program.annualTuition != null ? (
+                <span dir="ltr" className="font-numeric inline-block">
+                  {tuitionText}
+                </span>
+              ) : (
+                <span>{tuitionText}</span>
+              )}
             </dd>
           </div>
-          <div>
-            <dt className="text-[var(--text-muted)]">{t.programs.totalTuition}</dt>
-            <dd dir="ltr" className="font-numeric mt-0.5 font-semibold text-[var(--text-primary)] text-start">
-              {totalTuitionText}
+          <div className="min-w-0">
+            <dt className="text-xs font-medium leading-4 text-[var(--text-muted)]">
+              {t.programs.totalTuition}
+            </dt>
+            <dd className="mt-1 text-sm font-bold leading-5 text-[var(--text-primary)]">
+              {program.totalTuition != null ? (
+                <span dir="ltr" className="font-numeric inline-block">
+                  {totalTuitionText}
+                </span>
+              ) : (
+                <span>{totalTuitionText}</span>
+              )}
             </dd>
           </div>
-          <div className="col-span-2 sm:col-span-1">
-            <dt className="text-[var(--text-muted)]">{t.programs.duration}</dt>
-            <dd className="mt-0.5 flex items-center gap-1 font-semibold text-[var(--text-primary)]">
-              <Clock className="h-3 w-3 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+          <div className="col-span-2 min-w-0 sm:col-span-1">
+            <dt className="text-xs font-medium leading-4 text-[var(--text-muted)]">
+              {t.programs.duration}
+            </dt>
+            <dd className="mt-1 flex items-center gap-1.5 text-sm font-semibold leading-5 text-[var(--text-primary)]">
+              <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
               <span>{durationLabel}</span>
             </dd>
           </div>

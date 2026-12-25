@@ -16,16 +16,13 @@
 
   html {
     font-family: var(--font-sans);
+    font-size: 16px;
+    letter-spacing: 0 !important;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     scroll-behavior: smooth;
-  }
-
-  html[lang='ar'] {
-    font-size: 16px;
-    letter-spacing: 0 !important;
   }
 
   body {
@@ -35,12 +32,8 @@
     font-weight: 400;
     background-color: var(--bg-canvas);
     color: var(--text-primary);
-    line-height: 1.62;
-    overflow-x: clip;
-  }
-
-  html[lang='ar'] body {
     line-height: 1.78;
+    overflow-x: clip;
   }
 
   h1,
@@ -52,34 +45,6 @@
     font-family: var(--font-heading);
     color: var(--text-primary);
     font-weight: 700;
-    line-height: 1.22;
-  }
-
-  html[lang='en'] h1 {
-    font-weight: 800;
-    letter-spacing: -0.03em;
-    line-height: 1.12;
-  }
-
-  html[lang='en'] h2 {
-    font-weight: 700;
-    letter-spacing: -0.022em;
-    line-height: 1.2;
-  }
-
-  html[lang='en'] h3,
-  html[lang='en'] h4 {
-    font-weight: 700;
-    letter-spacing: -0.015em;
-    line-height: 1.28;
-  }
-
-  html[lang='ar'] h1,
-  html[lang='ar'] h2,
-  html[lang='ar'] h3,
-  html[lang='ar'] h4,
-  html[lang='ar'] h5,
-  html[lang='ar'] h6 {
     letter-spacing: 0 !important;
     line-height: 1.34;
   }
@@ -108,7 +73,7 @@
   }
 }
 
-/* Explicit Typography Roles (Manrope in EN / IBM Plex Sans Arabic in AR) */
+/* Explicit Typography Roles (IBM Plex Sans Arabic) */
 .font-display {
   font-family: var(--font-heading);
 }
@@ -116,13 +81,6 @@
 .font-numeric {
   font-family: var(--font-heading);
   font-variant-numeric: tabular-nums;
-}
-
-html[lang='en'] .font-numeric {
-  letter-spacing: -0.02em;
-}
-
-html[lang='ar'] .font-numeric {
   letter-spacing: 0;
 }
 
@@ -156,12 +114,8 @@ html[dir='rtl'] .rtl-flip {
   max-width: 68ch;
   font-family: var(--font-sans);
   font-size: 1.0625rem;
-  line-height: 1.75;
-  color: var(--text-secondary);
-}
-
-html[lang='ar'] .editorial-prose {
   line-height: 1.9;
+  color: var(--text-secondary);
 }
 
 .editorial-prose p + p {
